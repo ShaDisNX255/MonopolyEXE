@@ -1,30 +1,34 @@
-# Phase 1 — Board movement prototype
+# Phase 1 — Board movement and visual API tests
 
-This branch is a single-player engine test. The original examples and engine tests
-are preserved in `reference/` so the server does not auto-run them. The original
-libraries and all maps/assets are untouched. Archived examples retain their
-original require paths and are reference material, not runnable entry points.
+The first movement prototype passed the user's engine test except for the lobby
+return position. Return now uses the player's exact pre-game lobby position and
+direction. The original examples remain archived in reference/.
 
 ## Test procedure
 
-1. Start the server normally. Look for the Phase 1 ready message in the console.
-2. Connect and interact with the lobby Mr. Prog. Choose YES.
-3. Confirm your real Navi is moved to the Player_1 holding point on Table1 and
-   remains input-locked.
-4. Confirm a randomly chosen Beetank is at space 1 and the camera follows it.
-5. Choose YES to roll, dismiss the result message, and watch the piece move
-   through the numbered points. Check corner direction and the 20 -> 1 wrap.
-6. At the next roll prompt choose NO. Confirm the bot is removed, the player
-   returns to the lobby, and normal camera and movement are restored.
-7. Repeat to verify a fresh session and random texture. Disconnect mid-test and
-   reconnect to confirm the table becomes available again.
+1. Start the server normally, connect, and talk to the lobby Prog.
+2. Choose YES, then check that a random Beetank appears at space 1 and your
+   camera follows it. Your actual Navi remains on the Player_1 holding tile.
+3. Look for a small 1500Z counter near the top-left. Answer YES if it appears.
+   If it is missing, answer NO to request a fresh allocation after two seconds.
+   Report whether the second attempt worked; either answer continues the test.
+4. Roll as before. Every landing adds a dummy 50Z to the test HUD, and the blue
+   Mystery Data moves to a different one of the four Mystery Data objects.
+5. On property landings the walkable tile cycles red, green, blue, pink across
+   successive property landings. The adjacent property group tile is untouched.
+   There is no real property ownership or economy yet.
+6. Choose NO at the roll prompt. Check that you return to your original lobby
+   position, the HUD and bot disappear and normal camera and movement resume.
+7. Start a second test: the board should have reset to neutral ownership and
+   the HUD to 1500Z. Only one of the four Mystery Data should be blue again.
+8. Optionally disconnect mid-test and reconnect to check cleanup and availability.
+   Try a cold client cache or slow connection if practical to test sprite loading.
 
-Only one player can use Table1 at a time. Movement is tick-driven and each space
-takes approximately 0.4 seconds. The real player holding point is object 38
-in the current Table1 map; the board positions are read by name using Net.
-No custom sprites, economy, property rules, encounters, or multiplayer lobby
-are included. Camera tracking, transfer event timing and automatic walking
-animation need in-engine validation. If a transfer stalls for 60 seconds,
-the test releases its reservation and unlocks the player's input/camera.
-
-Report console errors and which step failed during testing.
+Visual diagnostics use the native tile, object and sprite APIs; failures are
+logged and do not deliberately stop movement. The script restores modified
+tiles and Mystery Data from their original server values on exit/disconnect.
+The HUD assets are provided on player_connect and allocated upon board arrival.
+There is no documented asset-ready confirmation; the retry is a test, not a
+guaranteed solution. No real player money is modified. No new maps or existing
+assets/libraries were changed. The visual API behavior still requires engine
+testing.

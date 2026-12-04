@@ -2,6 +2,7 @@
 -- Native ONB APIs only. No economy, custom HUD, or multiplayer rules yet.
 
 local Direction = require("scripts/libs/direction")
+local Visuals = require("scripts/monopoly/visuals")
 
 local LOBBY = "default"
 local BOARD = "Table1"
@@ -56,7 +57,8 @@ local function remove_piece(s)
     end
 end
 
-local function release(s)
+local function release(s, disconnected)
+    Visuals.cleanup(s, disconnected)
     remove_piece(s)
     if session == s then session = nil end
 end
@@ -66,12 +68,15 @@ local function return_to_lobby(s)
     s.phase = "returning"
     s.elapsed = 0
     Net.unlock_player_camera(s.player_id)
+    Visuals.cleanup(s, false)
     remove_piece(s)
     if Net.get_player_area(s.player_id) == LOBBY then
         Net.unlock_player_input(s.player_id)
         release(s)
     else
-        Net.transfer_player(s.player_id, LOBBY, false)
+        local p = s.lobby_position
+        print("[MonopolyEXE] Returning to lobby at " .. p.x .. ", " .. p.y .. ", " .. p.z)
+        Net.transfer_player(s.player_id, LOBBY, false, p.x, p.y, p.z, s.lobby_direction)
     end
 end
 
@@ -111,7 +116,10 @@ ask_roll = function(s, text)
 end
 
 local function start_test(player_id)
+    local p = Net.get_player_position(player_id)
     local s = {
+        lobby_position = {x=p.x, y=p.y, z=p.z},
+        lobby_direction = Net.get_player_direction(player_id),
         player_id = player_id,
         position = 1,
         phase = "transferring",
@@ -123,6 +131,10 @@ local function start_test(player_id)
     Net.transfer_player(player_id, BOARD, false,
         holding.x, holding.y, holding.z)
 end
+
+Net:on("player_connect", function(event)
+    Visuals.preload(event.player_id)
+end)
 
 Net:on("actor_interaction", function(event)
     if event.actor_id ~= host_id or event.button ~= 0 then return end
@@ -188,7 +200,7 @@ end)
 Net:on("player_disconnect", function(event)
     lobby_prompts[event.player_id] = nil
     if session and session.player_id == event.player_id then
-        release(session)
+        release(session, true)
     end
 end)
 
@@ -207,7 +219,32 @@ Net:on("tick", function(event)
         s.elapsed = s.elapsed + event.delta_time
         if s.elapsed >= ARRIVAL_SECONDS then
             Net.track_with_player_camera(s.player_id, s.bot_id)
-            ask_roll(s, "YOU ARE ON SPACE 1! ROLL THE DICE?")
+            Visuals.begin(s)
+            s.phase = "hud_question"
+            Async.question_player(s.player_id, "CAN YOU SEE 1500Z NEAR THE TOP LEFT?", MUG, MUG_ANIM)
+                .and_then(function(response)
+                    if not current(s, "hud_question") or response == nil then return end
+                    print("[MonopolyEXE] Initial HUD visible: " .. tostring(response == 1))
+                    if response == 1 then
+                        ask_roll(s, "YOU ARE ON SPACE 1! ROLL THE DICE?")
+                    else
+                        Visuals.preload(s.player_id)
+                        s.phase = "hud_retry"
+                        s.elapsed = 0
+                    end
+                end)
+        end
+    elseif s.phase == "hud_retry" then
+        s.elapsed = s.elapsed + event.delta_time
+        if s.elapsed >= 2 then
+            Visuals.allocate_hud(s)
+            s.phase = "hud_retry_question"
+            Async.question_player(s.player_id, "CAN YOU SEE THE ZENNY COUNTER NOW?", MUG, MUG_ANIM)
+                .and_then(function(response)
+                    if not current(s, "hud_retry_question") or response == nil then return end
+                    print("[MonopolyEXE] Reallocated HUD visible: " .. tostring(response == 1))
+                    ask_roll(s, "YOU ARE ON SPACE 1! ROLL THE DICE?")
+                end)
         end
     elseif s.phase == "moving" then
         s.elapsed = s.elapsed + event.delta_time
@@ -225,6 +262,7 @@ Net:on("tick", function(event)
                 start_step(s)
             else
                 print("[MonopolyEXE] Landed on space " .. s.position)
+                Visuals.landed(s, spaces[s.position])
                 ask_roll(s, "YOU LANDED ON SPACE " .. s.position .. "! ROLL AGAIN?")
             end
         end
