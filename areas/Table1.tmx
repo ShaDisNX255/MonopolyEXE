@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<map version="1.10" tiledversion="1.11.2" orientation="isometric" renderorder="right-down" width="15" height="15" tilewidth="64" tileheight="32" infinite="0" nextlayerid="4" nextobjectid="56">
+ <properties>
+  <property name="Background" value="acdc"/>
+  <property name="Name" value="Table1"/>
+  <property name="Song" value="/server/assets/loop1.ogg"/>
+ </properties>
+ <tileset firstgid="1" source="../assets/tiles/rainbow_floor.tsx"/>
+ <tileset firstgid="17" source="../assets/tiles/floor.tsx"/>
+ <tileset firstgid="20" source="../assets/tiles/MysteryData.tsx"/>
+ <layer id="1" name="Floor0" width="15" height="15">
+  <data encoding="csv">
+1,4,8,10,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,13,2,2,13,0,0,0,0,
+0,0,0,0,0,0,12,12,12,12,12,12,0,0,0,
+0,0,0,0,0,9,12,0,0,0,0,12,3,0,0,
+0,0,0,0,0,9,12,0,0,0,0,12,3,0,0,
+0,0,0,0,0,13,12,0,0,0,0,12,16,0,0,
+0,0,0,0,0,6,12,0,0,0,0,12,16,0,0,
+0,0,0,0,0,0,12,12,12,12,12,12,0,0,0,
+0,0,0,0,0,0,0,6,13,11,11,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
+0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
+</data>
+ </layer>
+ <objectgroup id="3" name="Object0">
+  <object id="14" name="1" type="Walk" x="368" y="368">
+   <point/>
+  </object>
+  <object id="15" name="2" type="Walk" x="336" y="368">
+   <point/>
+  </object>
+  <object id="16" name="3" type="Walk" x="304" y="368">
+   <point/>
+  </object>
+  <object id="17" name="4" type="Walk" x="272" y="368">
+   <point/>
+  </object>
+  <object id="18" name="5" type="Walk" x="240" y="368">
+   <point/>
+  </object>
+  <object id="19" name="6" type="Walk" x="208" y="368">
+   <point/>
+  </object>
+  <object id="20" name="7" type="Walk" x="208" y="336">
+   <point/>
+  </object>
+  <object id="21" name="8" type="Walk" x="208" y="304">
+   <point/>
+  </object>
+  <object id="22" name="9" type="Walk" x="208" y="272">
+   <point/>
+  </object>
+  <object id="23" name="10" type="Walk" x="208" y="240">
+   <point/>
+  </object>
+  <object id="24" name="11" type="Walk" x="208" y="208">
+   <point/>
+  </object>
+  <object id="25" name="12" type="Walk" x="240" y="208">
+   <point/>
+  </object>
+  <object id="26" name="13" type="Walk" x="272" y="208">
+   <point/>
+  </object>
+  <object id="27" name="14" type="Walk" x="304" y="208">
+   <point/>
+  </object>
+  <object id="28" name="15" type="Walk" x="336" y="208">
+   <point/>
+  </object>
+  <object id="29" name="16" type="Walk" x="368" y="208">
+   <point/>
+  </object>
+  <object id="30" name="17" type="Walk" x="368" y="240">
+   <point/>
+  </object>
+  <object id="31" name="18" type="Walk" x="368" y="272">
+   <point/>
+  </object>
+  <object id="32" name="19" type="Walk" x="368" y="304">
+   <point/>
+  </object>
+  <object id="33" name="20" type="Walk" x="368" y="336">
+   <point/>
+  </object>
+  <object id="34" type="Mystery Data" gid="28" x="274" y="402" width="20" height="43"/>
+  <object id="35" type="Mystery Data" gid="28" x="179" y="307" width="20" height="43"/>
+  <object id="36" type="Mystery Data" gid="28" x="243" y="179" width="20" height="43"/>
+  <object id="37" type="Mystery Data" gid="28" x="339" y="179" width="20" height="43"/>
+  <object id="38" type="Player_1" x="16" y="16">
+   <point/>
+  </object>
+  <object id="39" type="Player_2" x="48" y="16">
+   <point/>
+  </object>
+  <object id="41" type="Player_3" x="80" y="16">
+   <point/>
+  </object>
+  <object id="42" type="Player_4" x="112" y="16">
+   <point/>
+  </object>
+  <object id="43" type="Dev1" x="336" y="400">
+   <point/>
+  </object>
+  <object id="44" type="Dev2" x="304" y="400">
+   <point/>
+  </object>
+  <object id="45" type="Dev3" x="240" y="400">
+   <point/>
+  </object>
+  <object id="46" type="Dev4" x="176" y="336">
+   <point/>
+  </object>
+  <object id="48" type="Dev5" x="176" y="272">
+   <point/>
+  </object>
+  <object id="49" type="Dev6" x="176" y="240">
+   <point/>
+  </object>
+  <object id="50" type="Dev7" x="272" y="176">
+   <point/>
+  </object>
+  <object id="51" type="Dev8" x="304" y="176">
+   <point/>
+  </object>
+  <object id="52" type="Dev9" x="400" y="240">
+   <point/>
+  </object>
+  <object id="53" type="Dev10" x="400" y="272">
+   <point/>
+  </object>
+  <object id="54" type="Dev11" x="400" y="304">
+   <point/>
+  </object>
+  <object id="55" type="Dev12" x="400" y="336">
+   <point/>
+  </object>
+ </objectgroup>
+</map>
