@@ -1,9 +1,13 @@
 -- Temporary Phase 1 visual diagnostics. No actual game economy.
 local V = {}
 local BOARD = "Table1"
-local SPRITE = "monopoly_test_digits"
-local TEXTURE = "/server/assets/ui/test_digits.png"
-local ANIMATION = "/server/assets/ui/test_digits.animation"
+local SPRITE = "monopoly_test_font"
+local TEXTURE = "/server/assets/ui/fonts.png"
+local ANIMATION = "/server/assets/ui/fonts.animation"
+-- THICK glyphs are 6x10 pixels; at 2x, use a 14px advance.
+local FONT_STYLE = "THICK_"
+local FONT_SCALE = 2
+local GLYPH_ADVANCE = 7 * FONT_SCALE
 local PROPERTIES = { [2]=true, [3]=true, [5]=true, [7]=true,
     [9]=true, [10]=true, [13]=true, [14]=true, [17]=true,
     [18]=true, [19]=true, [20]=true }
@@ -31,9 +35,9 @@ function V.draw_hud(s)
         for i = 1, #value do
             Net.player_draw_sprite(s.player_id, SPRITE, {
                 id = SPRITE .. "_" .. i,
-                x = 8 + (i - 1) * 12, y = 40, z = 10,
-                sx = 2, sy = 2,
-                anim_state = value:sub(i, i),
+                x = 8 + (i - 1) * GLYPH_ADVANCE, y = 40, z = 10,
+                sx = FONT_SCALE, sy = FONT_SCALE,
+                anim_state = FONT_STYLE .. value:sub(i, i),
             })
         end
         for i = #value + 1, s.hud_length or 0 do
@@ -52,7 +56,7 @@ function V.allocate_hud(s)
     s.hud_length = 0
     s.hud_allocated = attempt("HUD allocation", function()
         Net.player_alloc_sprite(s.player_id, SPRITE, {
-            texture_path = TEXTURE, anim_path = ANIMATION, anim_state = "0",
+            texture_path = TEXTURE, anim_path = ANIMATION, anim_state = FONT_STYLE .. "0",
         })
     end)
     if s.hud_allocated then V.draw_hud(s) end

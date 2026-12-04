@@ -32,3 +32,13 @@ There is no documented asset-ready confirmation; the retry is a test, not a
 guaranteed solution. No real player money is modified. No new maps or existing
 assets/libraries were changed. The visual API behavior still requires engine
 testing.
+
+## HUD font assets
+
+The temporary digit atlas has been replaced by the OpenNetBattle client font
+atlas from ShaDisNX255/OpenNetBattle, android branch, at
+`BattleNetwork/resources/fonts/fonts.png` and `fonts.animation`.
+The PNG is identical to the source; the animation file only omits the original
+editor-specific absolute imagePath. All original glyph states are retained.
+The HUD uses `THICK_` glyphs at 2x scale. The earlier preload, reallocation,
+and cleanup tests are unchanged. No real player money is modified.
