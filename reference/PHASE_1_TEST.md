@@ -9,9 +9,9 @@ direction. The original examples remain archived in reference/.
 1. Start the server normally, connect, and talk to the lobby Prog.
 2. Choose YES, then check that a random Beetank appears at space 1 and your
    camera follows it. Your actual Navi remains on the Player_1 holding tile.
-3. Look for a small 1500Z counter near the top-left. Answer YES if it appears.
-   If it is missing, answer NO to request a fresh allocation after two seconds.
-   Report whether the second attempt worked; either answer continues the test.
+3. Look for a small 1500Z counter near the top-left. The temporary visibility
+   and reallocation questions have been removed after the successful engine test.
+   The first roll question should appear immediately after board setup.
 4. Roll as before. Every landing adds a dummy 50Z to the test HUD, and the blue
    Mystery Data moves to a different one of the four Mystery Data objects.
 5. On property landings the walkable tile cycles red, green, blue, pink across
@@ -27,11 +27,10 @@ direction. The original examples remain archived in reference/.
 Visual diagnostics use the native tile, object and sprite APIs; failures are
 logged and do not deliberately stop movement. The script restores modified
 tiles and Mystery Data from their original server values on exit/disconnect.
-The HUD assets are provided on player_connect and allocated upon board arrival.
-There is no documented asset-ready confirmation; the retry is a test, not a
-guaranteed solution. No real player money is modified. No new maps or existing
-assets/libraries were changed. The visual API behavior still requires engine
-testing.
+The HUD assets are provided on player_join and allocated upon board arrival.
+There is no documented asset-ready confirmation. Cold-cache/slow-connection
+recovery has not been verified. No real player money is modified. No new maps or
+existing assets/libraries were changed.
 
 ## HUD font assets
 
@@ -40,5 +39,19 @@ atlas from ShaDisNX255/OpenNetBattle, android branch, at
 `BattleNetwork/resources/fonts/fonts.png` and `fonts.animation`.
 The PNG is identical to the source; the animation file only omits the original
 editor-specific absolute imagePath. All original glyph states are retained.
-The HUD uses `THICK_` glyphs at 2x scale. The earlier preload, reallocation,
-and cleanup tests are unchanged. No real player money is modified.
+The HUD uses `THICK_` glyphs at 2x scale. No real player money is modified.
+
+## Final cleanup retest
+
+The first visual test passed except that the HUD remained visible in the lobby;
+bot removal was not directly visible to the tester. HUD cleanup now explicitly
+erases each drawn glyph object before deallocating the shared font atlas.
+Check that the HUD disappears on return to the lobby, and that a second game
+shows exactly one counter. Check the console for:
+
+- `HUD erase calls: 5/5; atlas deallocation call: true` (for a five-character counter).
+- `Piece <id> still exists: false; Table1 bots remaining: 0` on exit or disconnect.
+
+The HUD log reports successful API calls, not proof of client-side erasure.
+Repeat with a disconnect during a game and reconnect. The remaining bot count
+should be zero after cleanup, and the new session should have just one piece.

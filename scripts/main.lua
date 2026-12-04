@@ -1,5 +1,5 @@
 -- MonopolyEXE - Phase 1: single-player board movement test.
--- Native ONB APIs only. No economy, custom HUD, or multiplayer rules yet.
+-- Native ONB APIs only. Temporary visual diagnostics; no real economy or multiplayer yet.
 
 local Direction = require("scripts/libs/direction")
 local Visuals = require("scripts/monopoly/visuals")
@@ -52,7 +52,12 @@ end
 
 local function remove_piece(s)
     if s.bot_id then
-        if Net.is_bot(s.bot_id) then Net.remove_bot(s.bot_id, false) end
+        local bot_id = s.bot_id
+        if Net.is_bot(bot_id) then Net.remove_bot(bot_id, false) end
+        local remaining = #Net.list_bots(BOARD)
+        print("[MonopolyEXE] Piece " .. tostring(bot_id) ..
+            " still exists: " .. tostring(Net.is_bot(bot_id)) ..
+            "; Table1 bots remaining: " .. remaining)
         s.bot_id = nil
     end
 end
@@ -132,7 +137,7 @@ local function start_test(player_id)
         holding.x, holding.y, holding.z)
 end
 
-Net:on("player_connect", function(event)
+Net:on("player_join", function(event)
     Visuals.preload(event.player_id)
 end)
 
@@ -185,7 +190,8 @@ Net:on("player_area_transfer", function(event)
         })
         s.phase = "arriving"
         s.elapsed = 0
-        print("[MonopolyEXE] Spawned " .. s.texture .. " at space 1")
+        print("[MonopolyEXE] Spawned " .. s.texture .. " at space 1 (bot " ..
+            tostring(s.bot_id) .. ")")
     elseif s.phase == "returning" and area == LOBBY then
         Net.unlock_player_camera(s.player_id)
         Net.unlock_player_input(s.player_id)
@@ -220,31 +226,7 @@ Net:on("tick", function(event)
         if s.elapsed >= ARRIVAL_SECONDS then
             Net.track_with_player_camera(s.player_id, s.bot_id)
             Visuals.begin(s)
-            s.phase = "hud_question"
-            Async.question_player(s.player_id, "CAN YOU SEE 1500Z NEAR THE TOP LEFT?", MUG, MUG_ANIM)
-                .and_then(function(response)
-                    if not current(s, "hud_question") or response == nil then return end
-                    print("[MonopolyEXE] Initial HUD visible: " .. tostring(response == 1))
-                    if response == 1 then
-                        ask_roll(s, "YOU ARE ON SPACE 1! ROLL THE DICE?")
-                    else
-                        Visuals.preload(s.player_id)
-                        s.phase = "hud_retry"
-                        s.elapsed = 0
-                    end
-                end)
-        end
-    elseif s.phase == "hud_retry" then
-        s.elapsed = s.elapsed + event.delta_time
-        if s.elapsed >= 2 then
-            Visuals.allocate_hud(s)
-            s.phase = "hud_retry_question"
-            Async.question_player(s.player_id, "CAN YOU SEE THE ZENNY COUNTER NOW?", MUG, MUG_ANIM)
-                .and_then(function(response)
-                    if not current(s, "hud_retry_question") or response == nil then return end
-                    print("[MonopolyEXE] Reallocated HUD visible: " .. tostring(response == 1))
-                    ask_roll(s, "YOU ARE ON SPACE 1! ROLL THE DICE?")
-                end)
+            ask_roll(s, "YOU ARE ON SPACE 1! ROLL THE DICE?")
         end
     elseif s.phase == "moving" then
         s.elapsed = s.elapsed + event.delta_time

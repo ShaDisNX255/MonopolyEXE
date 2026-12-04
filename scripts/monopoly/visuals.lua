@@ -32,6 +32,9 @@ end
 function V.draw_hud(s)
     return attempt("HUD draw", function()
         local value = tostring(s.test_money) .. "Z"
+        -- Track attempted IDs even if drawing fails partway through the text.
+        local previous_length = s.hud_length or 0
+        s.hud_length = math.max(previous_length, #value)
         for i = 1, #value do
             Net.player_draw_sprite(s.player_id, SPRITE, {
                 id = SPRITE .. "_" .. i,
@@ -40,19 +43,44 @@ function V.draw_hud(s)
                 anim_state = FONT_STYLE .. value:sub(i, i),
             })
         end
-        for i = #value + 1, s.hud_length or 0 do
+        for i = #value + 1, previous_length do
             Net.player_erase_sprite(s.player_id, SPRITE .. "_" .. i)
         end
         s.hud_length = #value
     end)
 end
 
-function V.allocate_hud(s)
-    if s.hud_allocated then
-        attempt("HUD deallocation", function()
-            Net.player_dealloc_sprite(s.player_id, SPRITE)
-        end)
+-- Erase the individual glyph objects before deallocating their shared atlas.
+-- A successful API call confirms server dispatch, not client rendering.
+function V.clear_hud(s, disconnected)
+    if disconnected then
+        s.hud_length = 0
+        s.hud_allocated = false
+        return
     end
+    if not s.hud_allocated and (s.hud_length or 0) == 0 then return end
+
+    local length = s.hud_length or 0
+    local erased = 0
+    for i = 1, length do
+        if attempt("HUD erase glyph " .. i, function()
+            Net.player_erase_sprite(s.player_id, SPRITE .. "_" .. i)
+        end) then
+            erased = erased + 1
+        end
+    end
+    local deallocated = attempt("HUD deallocation", function()
+        Net.player_dealloc_sprite(s.player_id, SPRITE)
+    end)
+    print("[MonopolyEXE] HUD erase calls: " .. erased .. "/" .. length ..
+        "; atlas deallocation call: " .. tostring(deallocated))
+    -- Retain failed cleanup state so release() can retry after transfer.
+    if erased == length then s.hud_length = 0 end
+    if deallocated then s.hud_allocated = false end
+end
+
+function V.allocate_hud(s)
+    V.clear_hud(s, false)
     s.hud_length = 0
     s.hud_allocated = attempt("HUD allocation", function()
         Net.player_alloc_sprite(s.player_id, SPRITE, {
@@ -126,12 +154,7 @@ function V.cleanup(s, disconnected)
         end)
     end
     s.original_tiles, s.original_objects = {}, {}
-    if s.hud_allocated and not disconnected then
-        attempt("HUD cleanup", function()
-            Net.player_dealloc_sprite(s.player_id, SPRITE)
-        end)
-    end
-    s.hud_allocated = false
+    V.clear_hud(s, disconnected)
 end
 
 return V
