@@ -16,7 +16,7 @@ end
 -- before moving to a fixed point; the other players keep their normal camera.
 local function restore_preview(ctx)
     if not ctx.preview or not ctx.valid() then return end
-    Net.track_with_player_camera(ctx.p.player_id,ctx.p.bot_id)
+    Net.track_with_player_camera(ctx.p.player_id,ctx.track_bot_id or ctx.p.bot_id)
     ctx.preview=false
 end
 local function preview(ctx,row)
@@ -95,6 +95,19 @@ end
 local function describe(space)
     return space and ("PROPERTY "..space) or "NO PROPERTY"
 end
+-- The recipient sees the offer from their own perspective, not the proposer's.
+-- Both property rows are inspectable, but only Accept/Decline submit a decision.
+local function review_row(g,label,space,cash)
+    local text=label
+    if space then
+        text=text.." PROP"..space
+        if cash>0 then text=text.." "..cash.."Z"
+        else text=text.." LV"..(g.levels[space] or 0) end
+    else text=text.." "..cash.."Z" end
+    return {id=label,text=text,space=space,inspect_only=true,
+        tint=space and Config.group_tints[Config.properties[space].group] or
+            {r=0,g=100,b=48,color_mode=2}}
+end
 local function offer(ctx,b,t)
     local g,a=ctx.g,ctx.p
     if not ctx.valid() then return end
@@ -109,10 +122,16 @@ local function offer(ctx,b,t)
         if not Economy.valid_trade(g,a,b,t) or not Net.is_player(b.player_id) then
             notice(ctx,"TRADE IS NO LONGER VALID!"); return
         end
-        Async.question_player(b.player_id,"P"..a.seat.." OFFERS "..give.." FOR YOUR "..want..
-            ". ACCEPT?",MUG,MUG_ANIM).and_then(function(accepted)
-            if not ctx.valid() then return end
-            if accepted~=1 then notice(ctx,"TRADE DECLINED!"); return end
+        restore_preview(ctx)
+        local review={p=b,spaces=ctx.spaces,track_bot_id=a.bot_id,valid=ctx.valid}
+        local decided=false
+        Visuals.show_trade_wait(a,b)
+        local function resolve(accepted)
+            if decided or not ctx.valid() then return end
+            decided=true
+            restore_preview(review)
+            Visuals.show_turn(g,a)
+            if not accepted then notice(ctx,"TRADE DECLINED!"); return end
             if not Economy.trade(g,a,b,t) then notice(ctx,"TRADE COULD NOT BE COMPLETED!"); return end
             if t.give then Visuals.claim(g,b,ctx.spaces[t.give],t.give) end
             if t.want then Visuals.claim(g,a,ctx.spaces[t.want],t.want) end
@@ -120,7 +139,24 @@ local function offer(ctx,b,t)
             print("[MonopolyEXE] Trade P"..a.seat.." -> P"..b.seat..
                 " give "..tostring(t.give).." want "..tostring(t.want).." money "..t.money)
             notice(ctx,"TRADE ACCEPTED!")
-        end)
+        end
+        local opened=Menu.open(b.player_id,{
+            title="OFFER FROM P"..a.seat,font_owner=b,property_preview=true,
+            rows={
+                review_row(g,"GET",t.give,math.max(0,t.money)),
+                review_row(g,"GIVE",t.want,math.max(0,-t.money)),
+                {id="accept",text="ACCEPT",tint={r=0,g=100,b=48,color_mode=2}},
+                {id="decline",text="DECLINE",tint={r=155,g=35,b=35,color_mode=2}},
+            },
+            on_cursor_change=function(row) preview(review,row) end,
+            on_confirm=function(choice) resolve(choice=="accept") end,
+            on_cancel=function() resolve(false) end,
+        })
+        if not opened then
+            -- Native fallback if a server-side sprite call fails.
+            Async.question_player(b.player_id,"P"..a.seat.." OFFERS "..give.." FOR YOUR "..want..
+                ". ACCEPT?",MUG,MUG_ANIM).and_then(function(response) resolve(response==1) end)
+        end
     end)
 end
 

@@ -71,3 +71,26 @@ eq(picked,10)
 eq(next(objects),nil)
 eq(next(sprites),nil)
 print("Menu mock tests passed")
+
+-- An offer detail row is focusable but must not submit or close on Confirm.
+local reviewed, decision = {}, nil
+assert(Menu.open("review",{title="OFFER",rows={
+    {id="get",text="GET PROP2",inspect_only=true},
+    {id="give",text="GIVE PROP3",inspect_only=true},
+    {id="accept",text="ACCEPT"},{id="decline",text="DECLINE"},
+},on_cursor_change=function(row) reviewed[#reviewed+1]=row.id end,
+on_confirm=function(id) decision=id end}))
+Menu.tick(.3)
+press("review","Confirm")
+Menu.tick(.3)
+assert(decision==nil and reviewed[1]=="get")
+press("review","Move Down")
+press("review","Confirm")
+Menu.tick(.3)
+assert(decision==nil and reviewed[2]=="give")
+press("review","Move Down")
+press("review","Confirm")
+Menu.tick(.3)
+assert(decision=="accept")
+assert(next(objects)==nil and next(sprites)==nil)
+print("Offer inspection mock test passed")

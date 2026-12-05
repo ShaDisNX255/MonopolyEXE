@@ -40,6 +40,10 @@ function V.show_turn(g, active)
     end
 end
 
+function V.show_trade_wait(a,b)
+    Font.draw(a,"turn","WAITING FOR P"..b.seat,8,64,1,{tint=GOLD,shadow=true})
+end
+
 function V.show_results(g)
     for _, p in ipairs(g.players) do
         Font.draw(p, "turn", "GAME OVER", 8, 64, 1,{tint=GOLD,shadow=true})

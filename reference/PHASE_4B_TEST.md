@@ -61,3 +61,21 @@ non-property lists, cancel/back and returning to the turn menu restore tracking.
 Other players' cameras are unchanged. Game termination retains the existing
 camera unlock/cleanup. The exact tints, compact panel and camera behavior need
 visual engine testing. No economy rules changed.
+
+## Recipient offer review
+
+All 10 visual-refinement tests passed. The recipient now receives a compact
+four-row native sprite menu rather than the yes/no question: GET (property
+and/or cash), GIVE (property and/or cash), ACCEPT and DECLINE. Property-only
+rows also show development level. Mixed property/cash rows list both items.
+Rows are colored by permanent property group. GET/GIVE are inspection-only:
+Confirm on either does nothing; move the cursor to ACCEPT or DECLINE to submit.
+Cancel declines. The selected property is previewed privately, including the
+initial cursor position; cash and decision rows restore the active player's
+camera. The proposer sees WAITING FOR P# on their HUD until the response.
+A native question remains a fallback for server-side sprite failures. Both
+participants' balances and ownership still change only on a valid acceptance.
+No additional assets or dependencies. Test purchase, sale, swap and both cash
+directions; check the recipient sees correct GET/GIVE, camera restore to the
+active player, other spectators unaffected, confirm on inspection row, cancel,
+and disconnect during review. No automatic offer timeout added.

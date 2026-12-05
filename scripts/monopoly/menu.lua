@@ -121,7 +121,8 @@ end
 local function select_row(s,cancel)
     if cancel and not s.on_cancel then return end
     local row=s.rows[s.index]
-    if not cancel and not enabled(row) then return end
+    -- Inspection rows remain navigable but Confirm must not close the menu.
+    if not cancel and (not enabled(row) or row.inspect_only) then return end
     s.pending={callback=cancel and s.on_cancel or s.on_confirm, value=row.id}
     s.delay=SELECT_SECONDS
     UI.clear(s,false)
