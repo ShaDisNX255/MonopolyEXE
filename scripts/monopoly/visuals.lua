@@ -1,5 +1,6 @@
 -- Shared board visuals and individual match HUDs.
 local Font = require("scripts/monopoly/font")
+local Mystery = require("scripts/monopoly/mystery")
 local V = {}
 local BOARD = "Table1"
 local Direction = require("scripts/libs/direction")
@@ -30,6 +31,15 @@ function V.update_money(p)
         {style="GRADIENT_GREEN",tint=MINT,shadow=true})
 end
 
+function V.show_modifier(p)
+    if p.roll_modifier=="hpmemory" then
+        Font.draw(p,"modifier","HPMEMORY NEXT ROLL",8,88,1,{tint=MINT,shadow=true})
+    elseif p.roll_modifier=="bugfrag" then
+        Font.draw(p,"modifier","BUGFRAG NEXT ROLL",8,88,1,
+            {tint={r=255,g=138,b=112,color_mode=2},shadow=true})
+    else Font.erase(p,"modifier",false) end
+end
+
 function V.show_turn(g, active)
     for _, p in ipairs(g.players) do
         Font.draw(p, "turn", p == active and "YOUR TURN" or
@@ -51,11 +61,7 @@ function V.show_results(g)
 end
 
 function V.shuffle_data(g)
-    local choices = {}
-    for _, id in ipairs(MD_IDS) do
-        if id ~= g.blue_id then choices[#choices + 1] = id end
-    end
-    local blue = choices[math.random(#choices)]
+    local blue = Mystery.next_blue(g.blue_id)
     if attempt("Mystery Data recolor", function()
         for _, id in ipairs(MD_IDS) do
             local object = assert(Net.get_object_by_id(BOARD, id), "Missing Mystery Data " .. id)

@@ -23,4 +23,26 @@ C.group_tints = {
 -- Each upgrade costs half the purchase price, at either level.
 -- Developed rent is retained even if a trade breaks the original set.
 C.development = {cost_fraction=0.5, rent_multiplier={3,4}}
+-- Mystery Data spaces map to the board's existing animated object IDs.
+C.mystery_spaces = {[4]=34,[8]=35,[12]=36,[15]=37}
+-- Relative weights. No chip or encounter rewards until their respective phases.
+C.mystery_rewards = {
+    green = {
+        {kind="money",amount=50,weight=20},
+        {kind="money",amount=100,weight=25},
+        {kind="money",amount=150,weight=20},
+        {kind="hpmemory",weight=10},
+        {kind="fullenergy",weight=5},
+        {kind="bugfrag",weight=10},
+        {kind="corrupted",amount=50,weight=5},
+        {kind="corrupted",amount=100,weight=5},
+    },
+    blue = {
+        {kind="money",amount=200,weight=25},
+        {kind="money",amount=250,weight=25},
+        {kind="money",amount=300,weight=25},
+        {kind="hpmemory",weight=15},
+        {kind="fullenergy",weight=10},
+    },
+}
 return C
