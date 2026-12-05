@@ -1,140 +1,206 @@
--- MonopolyEXE - Phase 1: single-player board movement test.
--- Native ONB APIs only. Temporary visual diagnostics; no real economy or multiplayer yet.
-
+-- MonopolyEXE Phase 2: one shared multiplayer test table.
 local Direction = require("scripts/libs/direction")
 local Visuals = require("scripts/monopoly/visuals")
 
-local LOBBY = "default"
-local BOARD = "Table1"
+local LOBBY, BOARD = "default", "Table1"
+local MIN_PLAYERS, MAX_PLAYERS = 1, 4 -- Set minimum to 2 for release.
 local SPACE_COUNT = 20
-local STEP_SECONDS = 0.40
-local ARRIVAL_SECONDS = 0.50
+local STEP_SECONDS, ARRIVAL_SECONDS = 0.40, 0.50
 local TRANSFER_TIMEOUT = 60
 local MUG = "resources/ow/prog/prog_mug.png"
 local MUG_ANIM = "resources/ow/prog/prog_mug.animation"
 local VIRUS_PATH = "/server/assets/players/Beetank/"
-
-local textures = {
+local TEXTURES = {
     "BeetankOW.png", "BeetankEXOW.png",
     "Beetank2OW.png", "Beetank2EXOW.png",
     "Beetank3OW.png", "Beetank3EXOW.png",
 }
-
-local spaces = {}
+local HOLDING_IDS = {38, 39, 41, 42}
+local OFFSETS = {{-.18,-.18}, {.18,-.18}, {-.18,.18}, {.18,.18}}
+local spaces, holding = {}, {}
 for i = 1, SPACE_COUNT do
     local point = assert(Net.get_object_by_name(BOARD, tostring(i)),
         "Missing Table1 walk point " .. i)
-    spaces[i] = { x = point.x, y = point.y, z = point.z }
+    spaces[i] = {x=point.x, y=point.y, z=point.z}
 end
-
--- Player_1 is a Tiled object type, not a name, in the current map.
-local holding = assert(Net.get_object_by_id(BOARD, 38),
-    "Missing Table1 Player_1 holding point (object 38)")
-local spawn = assert(Net.get_object_by_name(LOBBY, "Bot Spawn"),
-    "Missing lobby Bot Spawn")
-
+for seat, id in ipairs(HOLDING_IDS) do
+    holding[seat] = assert(Net.get_object_by_id(BOARD, id),
+        "Missing Player_" .. seat .. " holding point")
+end
+local spawn = assert(Net.get_object_by_name(LOBBY, "Bot Spawn"), "Missing lobby Bot Spawn")
 local host_id = Net.create_bot({
-    name = "",
-    area_id = LOBBY,
-    texture_path = "/server/assets/prog.png",
-    animation_path = "/server/assets/prog.animation",
-    x = spawn.x, y = spawn.y, z = spawn.z,
-    solid = true,
+    name="", area_id=LOBBY, solid=true,
+    texture_path="/server/assets/prog.png",
+    animation_path="/server/assets/prog.animation",
+    x=spawn.x, y=spawn.y, z=spawn.z,
 })
 
--- Only one test session can occupy Table1 for this milestone.
-local session
-local lobby_prompts = {}
-
-local function current(s, phase)
-    return session == s and s.phase == phase
+local lobby, game
+local prompts = {}
+local return_pending = {} -- Keep late transfer recovery independent of game lifetime.
+local function log(message) print("[MonopolyEXE] " .. message) end
+local function in_area(id, area)
+    return Net.is_player(id) and Net.get_player_area(id) == area
 end
-
-local function remove_piece(s)
-    if s.bot_id then
-        local bot_id = s.bot_id
-        if Net.is_bot(bot_id) then Net.remove_bot(bot_id, false) end
-        local remaining = #Net.list_bots(BOARD)
-        print("[MonopolyEXE] Piece " .. tostring(bot_id) ..
-            " still exists: " .. tostring(Net.is_bot(bot_id)) ..
-            "; Table1 bots remaining: " .. remaining)
-        s.bot_id = nil
+local function copy_pos(p) return {x=p.x, y=p.y, z=p.z} end
+local function find_player(g, id)
+    for _, p in ipairs(g.players) do
+        if p.player_id == id then return p end
+    end
+end
+local function ready_count(l)
+    local n = 0
+    for _, p in ipairs(l.players) do if p.ready then n = n + 1 end end
+    return n
+end
+local function status(l)
+    return "TABLE 1: " .. #l.players .. "/" .. MAX_PLAYERS ..
+        " PLAYERS, " .. ready_count(l) .. "/" .. #l.players .. " READY."
+end
+local function register(l, id, ready)
+    local p = {player_id=id, name=Net.get_player_name(id), ready=ready}
+    l.players[#l.players + 1] = p
+    log(p.name .. " joined lobby; " .. status(l))
+    return p
+end
+local function leave_lobby(l, id)
+    if lobby ~= l then return end
+    for i, p in ipairs(l.players) do
+        if p.player_id == id then
+            table.remove(l.players, i)
+            log(p.name .. " left lobby")
+            break
+        end
+    end
+    if #l.players == 0 then lobby = nil
+    elseif l.host == id then
+        l.host = l.players[1].player_id
+        l.players[1].ready = true
+        log("Lobby host reassigned to " .. l.players[1].name)
     end
 end
 
-local function release(s, disconnected)
-    Visuals.cleanup(s, disconnected)
-    remove_piece(s)
-    if session == s then session = nil end
+-- A per-player token prevents stale asynchronous lobby replies from changing
+-- a newer menu or a game that has already begun.
+local function finish_menu(id, token)
+    if prompts[id] ~= token then return end
+    prompts[id] = nil
+    if Net.is_player(id) then Net.unlock_player_input(id) end
+end
+local function ask_menu(id, token, text, callback)
+    Async.question_player(id, text, MUG, MUG_ANIM).and_then(function(response)
+        if prompts[id] ~= token then return end
+        if response == nil or not in_area(id, LOBBY) then
+            finish_menu(id, token)
+            return
+        end
+        callback(response == 1)
+    end)
+end
+local function message_menu(id, token, text)
+    Async.message_player(id, text, MUG, MUG_ANIM).and_then(function()
+        finish_menu(id, token)
+    end)
 end
 
-local function return_to_lobby(s)
-    if session ~= s or s.phase == "returning" then return end
-    s.phase = "returning"
-    s.elapsed = 0
-    Net.unlock_player_camera(s.player_id)
-    Visuals.cleanup(s, false)
-    remove_piece(s)
-    if Net.get_player_area(s.player_id) == LOBBY then
-        Net.unlock_player_input(s.player_id)
-        release(s)
-    else
-        local p = s.lobby_position
-        print("[MonopolyEXE] Returning to lobby at " .. p.x .. ", " .. p.y .. ", " .. p.z)
-        Net.transfer_player(s.player_id, LOBBY, false, p.x, p.y, p.z, s.lobby_direction)
+local function piece_point(g, p, index)
+    local point = spaces[index]
+    local offset = #g.players == 1 and {0,0} or OFFSETS[p.seat]
+    return {x=point.x+offset[1], y=point.y+offset[2], z=point.z}
+end
+
+local function remove_piece(p)
+    if not p.bot_id then return end
+    local id = p.bot_id
+    if Net.is_bot(id) then Net.remove_bot(id, false) end
+    log("Piece " .. tostring(id) .. " still exists: " ..
+        tostring(Net.is_bot(id)) .. "; Table1 bots remaining: " .. #Net.list_bots(BOARD))
+    p.bot_id = nil
+end
+
+local function complete_return(id)
+    local p = return_pending[id]
+    if not p then return end
+    return_pending[id] = nil
+    if Net.is_player(id) then
+        Visuals.clear_hud(p, false)
+        Net.unlock_player_camera(id)
+        Net.unlock_player_input(id)
     end
 end
-
-local ask_roll
-
-local function start_step(s)
-    s.from = spaces[s.position]
-    s.next_position = s.position % SPACE_COUNT + 1
-    s.target = spaces[s.next_position]
-    s.elapsed = 0
-    Net.set_bot_direction(s.bot_id,
-        Direction.diagonal_from_points(s.from, s.target))
+local function request_return(p)
+    local id = p.player_id
+    if not Net.is_player(id) then return end
+    return_pending[id] = p
+    p.return_elapsed = 0
+    local pos = p.lobby_position
+    Net.transfer_player(id, LOBBY, false, pos.x, pos.y, pos.z, p.lobby_direction)
 end
-
-ask_roll = function(s, text)
-    if session ~= s then return end
-    s.phase = "question"
-    Async.question_player(s.player_id, text, MUG, MUG_ANIM)
-        .and_then(function(response)
-            if not current(s, "question") or response == nil then return end
-            if response ~= 1 then
-                return_to_lobby(s)
-                return
+local function finish_game(g, reason, disconnected_id)
+    if game ~= g or g.phase == "ending" then return end
+    g.phase = "ending" -- invalidate all old turn callbacks immediately
+    log("Ending match: " .. reason)
+    for _, p in ipairs(g.players) do
+        local disconnected = p.player_id == disconnected_id or not Net.is_player(p.player_id)
+        Visuals.clear_hud(p, disconnected)
+        if not disconnected then Net.unlock_player_camera(p.player_id) end
+    end
+    for _, p in ipairs(g.players) do remove_piece(p) end
+    Visuals.restore_board(g)
+    game = nil
+    for _, p in ipairs(g.players) do
+        local id = p.player_id
+        if id ~= disconnected_id and Net.is_player(id) then
+            -- A transfer still in flight may complete after the abort. Keep
+            -- its reservation until the transfer event or timeout.
+            if p.arrived or not p.transfer_requested then
+                if in_area(id, LOBBY) then
+                    Net.unlock_player_input(id)
+                else
+                    request_return(p)
+                end
+            else
+                return_pending[id] = p
+                p.return_elapsed = 0
+                if in_area(id, BOARD) then request_return(p) end
             end
-            s.roll = math.random(1, 6)
-            s.remaining = s.roll
-            s.phase = "roll_message"
-            print("[MonopolyEXE] Rolled " .. s.roll .. " from space " .. s.position)
-            Async.message_player(s.player_id,
-                "YOU ROLLED A " .. s.roll .. "!", MUG, MUG_ANIM)
-                .and_then(function(result)
-                    if not current(s, "roll_message") or result == nil then return end
-                    s.phase = "moving"
-                    start_step(s)
-                end)
-        end)
+        end
+    end
+    log("Match cleanup complete; Table1 bots remaining: " .. #Net.list_bots(BOARD))
 end
 
-local function start_test(player_id)
-    local p = Net.get_player_position(player_id)
-    local s = {
-        lobby_position = {x=p.x, y=p.y, z=p.z},
-        lobby_direction = Net.get_player_direction(player_id),
-        player_id = player_id,
-        position = 1,
-        phase = "transferring",
-        elapsed = 0,
-        texture = textures[math.random(#textures)],
-    }
-    session = s
-    Net.lock_player_input(player_id)
-    Net.transfer_player(player_id, BOARD, false,
-        holding.x, holding.y, holding.z)
+local function start_match(l, id)
+    if lobby ~= l or l.host ~= id or game or next(return_pending) then return false end
+    if #l.players < MIN_PLAYERS or ready_count(l) ~= #l.players then return false end
+    for _, p in ipairs(l.players) do
+        if prompts[p.player_id] or not in_area(p.player_id, LOBBY) or
+            Net.is_player_busy(p.player_id) then return false end
+    end
+    local g = {players=l.players, order={}, phase="transferring", elapsed=0, turn=0}
+    local pool = {table.unpack(TEXTURES)}
+    for seat, p in ipairs(g.players) do
+        p.seat, p.position = seat, 1
+        p.texture = table.remove(pool, math.random(#pool))
+        p.lobby_position = copy_pos(Net.get_player_position(p.player_id))
+        p.lobby_direction = Net.get_player_direction(p.player_id)
+        g.order[seat] = p
+    end
+    for i = #g.order, 2, -1 do
+        local j = math.random(i)
+        g.order[i], g.order[j] = g.order[j], g.order[i]
+    end
+    lobby, game = nil, g
+    local order = {}
+    for _, p in ipairs(g.order) do order[#order+1] = "P" .. p.seat end
+    log("Starting " .. #g.players .. " player match; turn order: " .. table.concat(order, ", "))
+    for _, p in ipairs(g.players) do
+        if game ~= g then break end
+        Net.lock_player_input(p.player_id)
+        local point = holding[p.seat]
+        p.transfer_requested = true
+        Net.transfer_player(p.player_id, BOARD, false, point.x, point.y, point.z)
+    end
+    return true
 end
 
 Net:on("player_join", function(event)
@@ -143,112 +209,222 @@ end)
 
 Net:on("actor_interaction", function(event)
     if event.actor_id ~= host_id or event.button ~= 0 then return end
-    local player_id = event.player_id
-    if Net.get_player_area(player_id) ~= LOBBY or lobby_prompts[player_id] then return end
-    if session then
-        Net.message_player(player_id, "TABLE 1 IS CURRENTLY IN USE!", MUG, MUG_ANIM)
+    local id = event.player_id
+    if not in_area(id, LOBBY) or prompts[id] or return_pending[id] then return end
+    if game or next(return_pending) then
+        Net.message_player(id, "TABLE 1 IS CURRENTLY IN USE!", MUG, MUG_ANIM)
         return
     end
-
-    lobby_prompts[player_id] = true
-    Net.lock_player_input(player_id)
-    Net.set_bot_direction(host_id, Direction.diagonal_from_points(
-        spawn, Net.get_player_position(player_id)))
-
-    Async.question_player(player_id, "START A BOARD MOVEMENT TEST?", MUG, MUG_ANIM)
-        .and_then(function(response)
-            if not lobby_prompts[player_id] then return end
-            lobby_prompts[player_id] = nil
-            if response == nil then return end
-            if response == 1 and not session and Net.get_player_area(player_id) == LOBBY then
-                start_test(player_id)
-            else
-                Net.unlock_player_input(player_id)
-                if response == 1 and session then
-                    Net.message_player(player_id, "TABLE 1 IS CURRENTLY IN USE!", MUG, MUG_ANIM)
+    local token = {}
+    prompts[id] = token
+    Net.lock_player_input(id)
+    Net.set_bot_direction(host_id, Direction.diagonal_from_points(spawn, Net.get_player_position(id)))
+    local l = lobby
+    if not l then
+        ask_menu(id, token, "HOST A NEW GAME AT TABLE 1?", function(yes)
+            if yes and not lobby and not game and not next(return_pending) then
+                lobby = {host=id, players={}}
+                register(lobby, id, true)
+                message_menu(id, token, "YOU ARE THE HOST AND READY! TALK TO ME AGAIN TO START.")
+            elseif yes then
+                message_menu(id, token, "TABLE 1 HAS CHANGED. TALK TO ME AGAIN.")
+            else finish_menu(id, token) end
+        end)
+        return
+    end
+    local p = find_player(l, id)
+    if not p then
+        if #l.players >= MAX_PLAYERS then
+            message_menu(id, token, "TABLE 1 IS FULL!")
+            return
+        end
+        ask_menu(id, token, status(l) .. " JOIN?", function(yes)
+            if yes and lobby == l and #l.players < MAX_PLAYERS then
+                register(l, id, false)
+                ask_menu(id, token, "ARE YOU READY TO PLAY?", function(ready)
+                    local member = lobby == l and find_player(l, id)
+                    if member then member.ready = ready; log(member.name .. " ready: " .. tostring(ready)) end
+                    finish_menu(id, token)
+                end)
+            elseif yes then message_menu(id, token, "TABLE 1 HAS CHANGED. TALK TO ME AGAIN.")
+            else finish_menu(id, token) end
+        end)
+        return
+    end
+    if l.host == id then
+        local function cancel_prompt()
+            ask_menu(id, token, "CANCEL THIS LOBBY?", function(yes)
+                if yes and lobby == l and l.host == id then
+                    lobby = nil
+                    log("Host cancelled lobby")
                 end
+                finish_menu(id, token)
+            end)
+        end
+        if #l.players >= MIN_PLAYERS and ready_count(l) == #l.players then
+            ask_menu(id, token, status(l) .. " START THE GAME?", function(yes)
+                if not yes then cancel_prompt(); return end
+                finish_menu(id, token)
+                if not start_match(l, id) then
+                    Net.message_player(id, "NOT EVERYONE IS READY OR FREE. TRY AGAIN!", MUG, MUG_ANIM)
+                end
+            end)
+        else
+            ask_menu(id, token, status(l) .. " WAIT FOR PLAYERS?", function(yes)
+                if yes then finish_menu(id, token) else cancel_prompt() end
+            end)
+        end
+    else
+        local text = p.ready and "YOU ARE READY. STAY READY?" or "ARE YOU READY TO PLAY?"
+        ask_menu(id, token, text, function(yes)
+            if lobby ~= l or not find_player(l, id) then finish_menu(id, token); return end
+            p.ready = yes
+            log(p.name .. " ready: " .. tostring(yes))
+            if yes then finish_menu(id, token)
+            else
+                ask_menu(id, token, "LEAVE THIS LOBBY?", function(leave)
+                    if leave then leave_lobby(l, id) end
+                    finish_menu(id, token)
+                end)
             end
         end)
+    end
 end)
 
+local function spawn_piece(g, p)
+    local point = piece_point(g, p, 1)
+    p.bot_id = Net.create_bot({
+        name="", area_id=BOARD, texture_path=VIRUS_PATH .. p.texture,
+        animation_path=VIRUS_PATH .. "overworld.animation",
+        x=point.x, y=point.y, z=point.z,
+        direction=Direction.diagonal_from_points(point, piece_point(g, p, 2)),
+        warp_in=false, solid=false,
+    })
+    log("P" .. p.seat .. " (" .. p.name .. ") spawned " .. p.texture ..
+        " at space 1 (bot " .. tostring(p.bot_id) .. ")")
+end
+
 Net:on("player_area_transfer", function(event)
-    local s = session
-    if not s or s.player_id ~= event.player_id then return end
-    local area = Net.get_player_area(s.player_id)
-    if s.phase == "transferring" and area == BOARD then
-        Net.lock_player_input(s.player_id)
-        local p = spaces[1]
-        s.bot_id = Net.create_bot({
-            name = "",
-            area_id = BOARD,
-            texture_path = VIRUS_PATH .. s.texture,
-            animation_path = VIRUS_PATH .. "overworld.animation",
-            x = p.x, y = p.y, z = p.z,
-            direction = Direction.diagonal_from_points(p, spaces[2]),
-            warp_in = false,
-            solid = false,
-        })
-        s.phase = "arriving"
-        s.elapsed = 0
-        print("[MonopolyEXE] Spawned " .. s.texture .. " at space 1 (bot " ..
-            tostring(s.bot_id) .. ")")
-    elseif s.phase == "returning" and area == LOBBY then
-        Net.unlock_player_camera(s.player_id)
-        Net.unlock_player_input(s.player_id)
-        release(s)
-    elseif area ~= BOARD and s.phase ~= "transferring" then
-        Net.unlock_player_camera(s.player_id)
-        Net.unlock_player_input(s.player_id)
-        release(s)
+    local id = event.player_id
+    if not Net.is_player(id) then return end
+    local area = Net.get_player_area(id)
+    local pending = return_pending[id]
+    if pending then
+        if area == LOBBY then complete_return(id)
+        elseif area == BOARD then request_return(pending)
+        else request_return(pending) end
+        return
+    end
+    if area ~= LOBBY and lobby and find_player(lobby, id) then leave_lobby(lobby, id) end
+    if area ~= LOBBY and prompts[id] then finish_menu(id, prompts[id]) end
+    local g = game
+    local p = g and find_player(g, id)
+    if not p then return end
+    if g.phase == "transferring" and area == BOARD and not p.arrived then
+        p.arrived = true
+        Net.lock_player_input(id)
+        spawn_piece(g, p)
+        for _, member in ipairs(g.players) do if not member.arrived then return end end
+        g.phase, g.elapsed = "arriving", 0
+    elseif area ~= BOARD and g.phase ~= "transferring" then
+        finish_game(g, "player left board")
     end
 end)
 
 Net:on("player_disconnect", function(event)
-    lobby_prompts[event.player_id] = nil
-    if session and session.player_id == event.player_id then
-        release(session, true)
+    local id = event.player_id
+    prompts[id], return_pending[id] = nil, nil
+    if lobby then leave_lobby(lobby, id) end
+    if game and find_player(game, id) then
+        finish_game(game, "player disconnected", id)
     end
 end)
+
+local function start_step(g, p)
+    g.from = piece_point(g, p, p.position)
+    g.next_position = p.position % SPACE_COUNT + 1
+    g.target = piece_point(g, p, g.next_position)
+    g.elapsed = 0
+    Net.set_bot_direction(p.bot_id, Direction.diagonal_from_points(g.from, g.target))
+end
+local function is_turn(g, p, phase)
+    return game == g and g.active == p and g.phase == phase
+end
+local function next_turn(g)
+    if game ~= g then return end
+    g.turn = g.turn % #g.order + 1
+    local p = g.order[g.turn]
+    g.active = p
+    for _, member in ipairs(g.players) do
+        if not in_area(member.player_id, BOARD) then
+            finish_game(g, "player unavailable"); return
+        end
+        Net.track_with_player_camera(member.player_id, p.bot_id)
+    end
+    Visuals.show_turn(g, p)
+    g.phase = "question"
+    log("Turn: P" .. p.seat .. " (" .. p.name .. "), space " .. p.position)
+    Async.question_player(p.player_id, "P" .. p.seat .. ", YOUR TURN! ROLL THE DICE? (NO ENDS TEST)",
+        MUG, MUG_ANIM).and_then(function(response)
+        if not is_turn(g, p, "question") then return end
+        if response == nil then finish_game(g, "turn dialogue ended"); return end
+        if response ~= 1 then finish_game(g, "P" .. p.seat .. " ended test"); return end
+        g.roll = math.random(1, 6)
+        g.remaining = g.roll
+        g.phase = "roll_message"
+        log("P" .. p.seat .. " rolled " .. g.roll .. " from space " .. p.position)
+        Async.message_player(p.player_id, "YOU ROLLED A " .. g.roll .. "!", MUG, MUG_ANIM)
+            .and_then(function(result)
+                if not is_turn(g, p, "roll_message") then return end
+                if result == nil then finish_game(g, "roll dialogue ended"); return end
+                g.phase = "moving"
+                start_step(g, p)
+            end)
+    end)
+end
 
 Net:on("tick", function(event)
-    local s = session
-    if not s then return end
-    if s.phase == "transferring" or s.phase == "returning" then
-        s.elapsed = s.elapsed + event.delta_time
-        if s.elapsed >= TRANSFER_TIMEOUT then
-            print("[MonopolyEXE] Transfer timed out: " .. s.phase)
-            Net.unlock_player_camera(s.player_id)
-            Net.unlock_player_input(s.player_id)
-            release(s)
+    local dt = event.delta_time
+    for id, p in pairs(return_pending) do
+        p.return_elapsed = p.return_elapsed + dt
+        if p.return_elapsed >= TRANSFER_TIMEOUT then
+            log("Return timed out for P" .. p.seat)
+            if in_area(id, BOARD) then
+                request_return(p)
+            else complete_return(id) end
         end
-    elseif s.phase == "arriving" then
-        s.elapsed = s.elapsed + event.delta_time
-        if s.elapsed >= ARRIVAL_SECONDS then
-            Net.track_with_player_camera(s.player_id, s.bot_id)
-            Visuals.begin(s)
-            ask_roll(s, "YOU ARE ON SPACE 1! ROLL THE DICE?")
+    end
+    local g = game
+    if not g then return end
+    if g.phase == "transferring" then
+        g.elapsed = g.elapsed + dt
+        if g.elapsed >= TRANSFER_TIMEOUT then finish_game(g, "start transfer timed out") end
+    elseif g.phase == "arriving" then
+        g.elapsed = g.elapsed + dt
+        if g.elapsed >= ARRIVAL_SECONDS then
+            Visuals.begin(g)
+            next_turn(g)
         end
-    elseif s.phase == "moving" then
-        s.elapsed = s.elapsed + event.delta_time
-        local t = math.min(s.elapsed / STEP_SECONDS, 1)
-        local a, b = s.from, s.target
-        Net.move_bot(s.bot_id,
-            a.x + (b.x - a.x) * t,
-            a.y + (b.y - a.y) * t,
-            a.z + (b.z - a.z) * t)
-
+    elseif g.phase == "moving" then
+        local p = g.active
+        g.elapsed = g.elapsed + dt
+        local t = math.min(g.elapsed / STEP_SECONDS, 1)
+        local a, b = g.from, g.target
+        Net.move_bot(p.bot_id, a.x+(b.x-a.x)*t, a.y+(b.y-a.y)*t, a.z+(b.z-a.z)*t)
         if t >= 1 then
-            s.position = s.next_position
-            s.remaining = s.remaining - 1
-            if s.remaining > 0 then
-                start_step(s)
+            p.position = g.next_position
+            g.remaining = g.remaining - 1
+            if g.remaining > 0 then start_step(g, p)
             else
-                print("[MonopolyEXE] Landed on space " .. s.position)
-                Visuals.landed(s, spaces[s.position])
-                ask_roll(s, "YOU LANDED ON SPACE " .. s.position .. "! ROLL AGAIN?")
+                log("P" .. p.seat .. " landed on space " .. p.position)
+                Visuals.landed(g, p, spaces[p.position])
+                g.phase, g.elapsed = "landed", 0
             end
         end
+    elseif g.phase == "landed" then
+        g.elapsed = g.elapsed + dt
+        if g.elapsed >= ARRIVAL_SECONDS then next_turn(g) end
     end
 end)
 
-print("[MonopolyEXE] Phase 1 ready: " .. SPACE_COUNT .. " board spaces loaded.")
+log("Phase 2 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")

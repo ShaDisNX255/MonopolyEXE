@@ -1,0 +1,87 @@
+-- Native sprite text renderer. Each player owns one atlas allocation.
+local F = {}
+local SPRITE = "monopoly_font"
+local TEXTURE = "/server/assets/ui/fonts.png"
+local ANIMATION = "/server/assets/ui/fonts.animation"
+
+local function attempt(label, fn)
+    local ok, err = pcall(fn)
+    if not ok then print("[MonopolyEXE] " .. label .. " failed: " .. tostring(err)) end
+    return ok
+end
+
+function F.preload(player_id)
+    attempt("Font preload", function()
+        Net.provide_asset_for_player(player_id, TEXTURE)
+        Net.provide_asset_for_player(player_id, ANIMATION)
+    end)
+end
+
+function F.allocate(p)
+    p.glyphs = p.glyphs or {}
+    if p.font_allocated then return true end
+    p.font_allocated = attempt("Font allocation", function()
+        Net.player_alloc_sprite(p.player_id, SPRITE, {
+            texture_path = TEXTURE, anim_path = ANIMATION, anim_state = "THICK_0",
+        })
+    end)
+    return p.font_allocated
+end
+
+-- THICK uppercase and numeric glyphs are 6x10. Space advances without drawing.
+-- A line ID is independent of the text, so updates reuse the same objects.
+function F.draw(p, line, value, x, y, scale)
+    if not p.font_allocated then return end
+    scale = scale or 2
+    value = tostring(value):upper()
+    p.glyphs = p.glyphs or {}
+    local prefix = SPRITE .. "_" .. line .. "_"
+    local used = {}
+    attempt("Font draw " .. line, function()
+        for i = 1, #value do
+            local char = value:sub(i, i)
+            if char:match("[A-Z0-9]") then
+                local id = prefix .. i
+                used[id] = true
+                p.glyphs[id] = true
+                Net.player_draw_sprite(p.player_id, SPRITE, {
+                    id = id, x = x + (i - 1) * 7 * scale, y = y, z = 10,
+                    sx = scale, sy = scale, anim_state = "THICK_" .. char,
+                })
+            end
+        end
+        for id in pairs(p.glyphs) do
+            if id:sub(1, #prefix) == prefix and not used[id] then
+                Net.player_erase_sprite(p.player_id, id)
+                p.glyphs[id] = nil
+            end
+        end
+    end)
+end
+
+function F.clear(p, disconnected)
+    if disconnected then
+        p.glyphs, p.font_allocated = {}, false
+        return
+    end
+    local total, erased = 0, 0
+    for id in pairs(p.glyphs or {}) do
+        total = total + 1
+        if attempt("Font erase " .. id, function()
+            Net.player_erase_sprite(p.player_id, id)
+        end) then
+            p.glyphs[id] = nil
+            erased = erased + 1
+        end
+    end
+    if p.font_allocated or total > 0 then
+        local ok = attempt("Font deallocation", function()
+            Net.player_dealloc_sprite(p.player_id, SPRITE)
+        end)
+        if ok then p.font_allocated = false end
+        print("[MonopolyEXE] P" .. p.seat .. " HUD erase calls: " ..
+            erased .. "/" .. total .. "; atlas deallocation call: " .. tostring(ok))
+    end
+end
+
+return F
