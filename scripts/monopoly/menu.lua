@@ -7,7 +7,13 @@ local M = {}
 local active = {}
 local PANEL = "/server/assets/ui/menu2.png"
 local CURSOR = "/server/assets/ui/cursor.png"
-local X, Y, Z = 200, 100, 220
+-- ONB uses a 480x320 native UI canvas (240x160 logical pixels at 2x).
+-- The 135x75 panel has a top-left origin, so center its scaled bounds.
+local SCREEN_W, SCREEN_H = 480, 320
+local PANEL_W, PANEL_H, PANEL_SCALE = 135, 75, 2
+local X = math.floor((SCREEN_W - PANEL_W * PANEL_SCALE) / 2)
+local Y = math.floor((SCREEN_H - PANEL_H * PANEL_SCALE) / 2)
+local Z = 220
 local TITLE = {r=18,g=42,b=100,color_mode=2}
 local ROW = {r=95,g=100,b=108,color_mode=2}
 local ARM_SECONDS = 0.25
@@ -38,7 +44,7 @@ local function draw_rows(s)
     return ok
 end
 local function draw(s)
-    if not UI.draw(s,"panel",PANEL,{x=X,y=Y,z=Z,sx=2,sy=2}) then return false end
+    if not UI.draw(s,"panel",PANEL,{x=X,y=Y,z=Z,sx=PANEL_SCALE,sy=PANEL_SCALE}) then return false end
     if not Font.draw(s.font,"menu_title",s.title:sub(1,18),X+34,Y+2,1.5,{z=Z+1,tint=TITLE}) then
         return false
     end

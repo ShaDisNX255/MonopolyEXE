@@ -14,7 +14,8 @@ of os.clock. Menu text uses the existing font atlas and independent line IDs.
    Reopen and select the desired length. No accidental first selection.
 2. Verify panel/cursor/title/rows alignment and readability at your client
    resolution. Native positions are pixels (WCity logical coordinates x2);
-   this first layout is x=200,y=100, panel scale 2, text scale 1.5.
+   the centered layout is x=105,y=85 on the 480x320 native canvas, panel
+   scale 2, text scale 1.5.
 3. Active player sees YOUR TURN with ROLL DICE and END GAME. Confirm Roll,
    dismiss native roll result, buy/pay rent as before. No menu overlaps
    native dialogue. Only active player sees the menu; spectators see HUD only.
@@ -41,3 +42,10 @@ From the repository root, run `lua reference/menu_test.lua` with Lua 5.3+
 installed. It checks pressed-only input, arming, disabled rows, scrolling,
 selection delay, cancellation, stale callback invalidation and HUD isolation.
 This mock does not verify actual client drawing or input delivery.
+
+## Centering retest
+
+All 25 original engine checks passed. Both GAME LENGTH and YOUR TURN share
+one top-left origin, calculated from the scaled panel dimensions. Verify the
+left/right and top/bottom margins match and that title, cursor and rows remain
+aligned. The HUD, menu behavior and economy are unchanged.
