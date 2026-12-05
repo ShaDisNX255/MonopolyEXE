@@ -1,10 +1,11 @@
--- MonopolyEXE Phase 4B: property development and trading.
+-- MonopolyEXE Phase 5: Mystery Data rewards.
 local Direction = require("scripts/libs/direction")
 local Visuals = require("scripts/monopoly/visuals")
 local Config = require("scripts/monopoly/config")
 local Economy = require("scripts/monopoly/economy")
 local Menu = require("scripts/monopoly/menu")
 local Actions = require("scripts/monopoly/actions")
+local Mystery = require("scripts/monopoly/mystery")
 
 local LOBBY, BOARD = "default", "Table1"
 local MIN_PLAYERS, MAX_PLAYERS = Config.min_players, Config.max_players
@@ -13,6 +14,7 @@ local STEP_SECONDS, ARRIVAL_SECONDS = 0.40, 0.50
 local TRANSFER_TIMEOUT = 60
 local MUG = "resources/ow/prog/prog_mug.png"
 local MUG_ANIM = "resources/ow/prog/prog_mug.animation"
+local MYSTERY_SFX = "/server/assets/sfx/item_get.ogg"
 local VIRUS_PATH = "/server/assets/players/Beetank/"
 local TEXTURES = {
     "BeetankOW.png", "BeetankEXOW.png",
@@ -242,6 +244,7 @@ end
 Net:on("player_join", function(event)
     Visuals.preload(event.player_id)
     Menu.preload(event.player_id)
+    Net.provide_asset_for_player(event.player_id, MYSTERY_SFX)
 end)
 
 Net:on("actor_interaction", function(event)
@@ -467,10 +470,37 @@ end
 
 local function complete_turn(g, p)
     if game ~= g or g.active ~= p then return end
-    Visuals.shuffle_data(g)
     if p.bankrupt then show_results(g, "P" .. p.seat .. " IS BANKRUPT!"); return end
     if Economy.complete_turn(g) then show_results(g, "ROUND LIMIT REACHED!"); return end
+    -- Exactly one relocation at the boundary between completed turns.
+    Visuals.shuffle_data(g)
     g.phase, g.elapsed = "landed", 0
+end
+
+local function resolve_mystery(g,p,color)
+    g.phase="mystery_access"
+    Async.message_player(p.player_id,"Accessing mystery data...").and_then(function(response)
+        if not is_turn(g,p,"mystery_access") then return end
+        if response==nil then finish_game(g,"mystery dialogue ended"); return end
+        local reward=Mystery.choose(color)
+        local message,extra=Mystery.apply(p,reward)
+        Visuals.update_money(p)
+        Visuals.show_modifier(p)
+        log("P"..p.seat.." "..color.." Mystery Data at "..p.position..
+            ": "..reward.kind.." "..tostring(reward.amount or "")..
+            "; balance "..p.money.."; blue object "..tostring(g.blue_id))
+        g.phase="mystery_reward"
+        -- Same item-get cue as ezmystery, played only at reward reveal.
+        Net.play_sound_for_player(p.player_id, MYSTERY_SFX)
+        Async.message_player(p.player_id,message).and_then(function(ack)
+            if not is_turn(g,p,"mystery_reward") then return end
+            if ack==nil then finish_game(g,"mystery reward dialogue ended"); return end
+            if extra and not p.bankrupt then
+                -- Same active player, same round and same BMD position.
+                g.phase,g.elapsed="extra_roll",0
+            else complete_turn(g,p) end
+        end)
+    end)
 end
 
 local function landing_message(g, p, message)
@@ -485,9 +515,11 @@ end
 
 local function resolve_landing(g, p)
     local space = p.position
+    local color=Mystery.color(g,space)
+    if color then resolve_mystery(g,p,color); return end
     local info = Config.properties[space]
     if not info then
-        -- Corners and Mystery Data have no rewards yet.
+        -- Corners have no additional rewards yet.
         complete_turn(g, p)
         return
     end
@@ -535,28 +567,25 @@ local function resolve_landing(g, p)
     end
 end
 
-local function next_turn(g)
-    if game ~= g then return end
-    g.turn = g.turn % #g.order + 1
-    local p = g.order[g.turn]
-    g.active = p
-    for _, member in ipairs(g.players) do
-        if not in_area(member.player_id, BOARD) then
-            finish_game(g, "player unavailable"); return
-        end
-        Net.track_with_player_camera(member.player_id, p.bot_id)
-    end
-    Visuals.show_turn(g, p)
+local function open_player_turn(g,p,extra)
+    if game ~= g or g.active~=p then return end
     g.phase = "question"
     log("Round " .. g.round .. "/" .. g.round_limit .. ": P" .. p.seat ..
-        " (" .. p.name .. "), space " .. p.position .. ", balance " .. p.money)
+        " (" .. p.name .. "), space " .. p.position .. ", balance " .. p.money ..
+        (extra and " (extra roll)" or ""))
     local function roll()
         if not is_turn(g,p,"question") then return end
-        g.roll = math.random(1, 6)
+        local modifier,die
+        g.roll,modifier,die = Mystery.roll(p)
+        Visuals.show_modifier(p)
         g.remaining = g.roll
         g.phase = "roll_message"
-        log("P" .. p.seat .. " rolled " .. g.roll .. " from space " .. p.position)
-        Async.message_player(p.player_id, "YOU ROLLED A " .. g.roll .. "!", MUG, MUG_ANIM)
+        log("P" .. p.seat .. " rolled " .. g.roll .. " from space " .. p.position ..
+            " (die "..die..", modifier "..tostring(modifier)..")")
+        local message="YOU ROLLED A "..g.roll.."!"
+        if modifier=="hpmemory" then message="YOU ROLLED A "..die.."! HPMEMORY ADDS 2! TOTAL "..g.roll.."!"
+        elseif modifier=="bugfrag" then message="BUGFRAG LIMITS YOUR DICE! YOU ROLLED A "..g.roll.."!" end
+        Async.message_player(p.player_id, message, MUG, MUG_ANIM)
             .and_then(function(result)
                 if not is_turn(g, p, "roll_message") then return end
                 if result == nil then finish_game(g, "roll dialogue ended"); return end
@@ -577,7 +606,7 @@ local function next_turn(g)
         if not is_turn(g,p,"question") then return end
         if not Config.use_custom_menus then native_prompt(); return end
         local opened=Menu.open(p.player_id,{
-            title="YOUR TURN",font_owner=p,
+            title=extra and "EXTRA ROLL" or "YOUR TURN",font_owner=p,
             rows={{id="roll",text="ROLL DICE"},
                 {id="develop",text="PROPERTIES"},{id="trade",text="TRADE",enabled=#g.players>1},
                 {id="end",text="END GAME"}},
@@ -606,6 +635,21 @@ local function next_turn(g)
         if not opened then native_prompt() end
     end
     open_turn_menu()
+end
+
+local function next_turn(g)
+    if game ~= g then return end
+    g.turn = g.turn % #g.order + 1
+    local p = g.order[g.turn]
+    g.active = p
+    for _, member in ipairs(g.players) do
+        if not in_area(member.player_id, BOARD) then
+            finish_game(g, "player unavailable"); return
+        end
+        Net.track_with_player_camera(member.player_id, p.bot_id)
+    end
+    Visuals.show_turn(g,p)
+    open_player_turn(g,p,false)
 end
 
 Net:on("tick", function(event)
@@ -654,6 +698,9 @@ Net:on("tick", function(event)
                 resolve_landing(g, p)
             end
         end
+    elseif g.phase == "extra_roll" then
+        g.elapsed=g.elapsed+dt
+        if g.elapsed>=ARRIVAL_SECONDS then open_player_turn(g,g.active,true) end
     elseif g.phase == "landed" then
         g.elapsed = g.elapsed + dt
         if g.elapsed >= ARRIVAL_SECONDS then next_turn(g) end
@@ -663,4 +710,4 @@ Net:on("tick", function(event)
     end
 end)
 
-log("Phase 4B ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")
+log("Phase 5 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")

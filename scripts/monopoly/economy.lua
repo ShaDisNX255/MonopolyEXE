@@ -12,7 +12,10 @@ for _, members in pairs(groups) do assert(#members == 2) end
 function E.begin(g)
     g.owners, g.round, g.completed_turns = {}, 1, 0
     g.levels = {}
-    for _, p in ipairs(g.players) do p.money, p.bankrupt = C.starting_money, false end
+    for _, p in ipairs(g.players) do
+        p.money, p.bankrupt = C.starting_money, false
+        p.roll_modifier=nil
+    end
 end
 function E.pass_start(p)
     p.money = p.money + C.start_reward
