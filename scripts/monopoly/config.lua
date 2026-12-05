@@ -10,6 +10,16 @@ C.properties = {
     [17]={group=5,price=600,rent=200}, [18]={group=5,price=600,rent=200},
     [19]={group=6,price=700,rent=250}, [20]={group=6,price=700,rent=250},
 }
+-- Permanent group colors, independent of ownership. Darkened for contrast
+-- against the light menu2 panel. Groups match Table1 floor GIDs 11,6,9,2,3,16.
+C.group_tints = {
+    {r=140,g=76,b=23,color_mode=2},  -- brown
+    {r=0,g=116,b=105,color_mode=2},  -- teal
+    {r=176,g=0,b=104,color_mode=2},  -- pink
+    {r=184,g=76,b=0,color_mode=2},   -- orange
+    {r=139,g=106,b=0,color_mode=2},  -- yellow/gold
+    {r=104,g=55,b=189,color_mode=2}, -- purple
+}
 -- Each upgrade costs half the purchase price, at either level.
 -- Developed rent is retained even if a trade breaks the original set.
 C.development = {cost_fraction=0.5, rent_multiplier={3,4}}

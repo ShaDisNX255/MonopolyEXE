@@ -585,8 +585,13 @@ local function next_turn(g)
                 if not is_turn(g,p,"question") then return end
                 if choice=="roll" then roll(); return end
                 if choice=="develop" or choice=="trade" then
-                    local ctx={g=g,p=p,spaces=spaces,back=open_turn_menu,
+                    local ctx={g=g,p=p,spaces=spaces,
                         valid=function() return is_turn(g,p,"question") end}
+                    ctx.back=function()
+                        if not ctx.valid() then return end
+                        Actions.restore_preview(ctx)
+                        open_turn_menu()
+                    end
                     if choice=="develop" then Actions.develop(ctx) else Actions.trade(ctx) end
                     return
                 end

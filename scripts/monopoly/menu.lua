@@ -25,10 +25,20 @@ function M.preload(id)
     UI.preload(id, CURSOR)
 end
 
+-- Normal menus remain centered. A property preview uses a smaller right
+-- panel, leaving the center of the camera view clear.
 local function cursor(s)
+    local k=s.scale/PANEL_SCALE
     return UI.draw(s, "cursor", CURSOR, {
-        x=X+2, y=Y+28+(s.index-s.top)*26, z=Z+2, sx=2, sy=2,
+        x=s.x+math.floor(2*k), y=s.y+math.floor((28+(s.index-s.top)*26)*k),
+        z=Z+2, sx=s.scale, sy=s.scale,
     })
+end
+local function cursor_changed(s)
+    if s.on_cursor_change then
+        local ok,err=pcall(s.on_cursor_change,s.rows[s.index])
+        if not ok then print("[MonopolyEXE] Menu cursor callback failed: "..tostring(err)) end
+    end
 end
 local function draw_rows(s)
     local ok = true
@@ -36,16 +46,20 @@ local function draw_rows(s)
         local row = s.rows[s.top+i-1]
         local line = "menu_row_" .. i
         if row then
-            local tint = enabled(row) and ROW or {r=140,g=140,b=140,color_mode=2}
-            if not Font.draw(s.font,line,tostring(row.text):sub(1,20),X+26,Y+32+(i-1)*26,
-                1.5,{z=Z+1,tint=tint}) then ok=false end
+            local tint = enabled(row) and (row.tint or ROW) or {r=140,g=140,b=140,color_mode=2}
+            local k=s.scale/PANEL_SCALE
+            if not Font.draw(s.font,line,tostring(row.text):sub(1,20),
+                s.x+math.floor(26*k),s.y+math.floor((32+(i-1)*26)*k),
+                s.text_scale,{z=Z+1,tint=tint}) then ok=false end
         else Font.erase(s.font,line,false) end
     end
     return ok
 end
 local function draw(s)
-    if not UI.draw(s,"panel",PANEL,{x=X,y=Y,z=Z,sx=PANEL_SCALE,sy=PANEL_SCALE}) then return false end
-    if not Font.draw(s.font,"menu_title",s.title:sub(1,18),X+34,Y+2,1.5,{z=Z+1,tint=TITLE}) then
+    local k=s.scale/PANEL_SCALE
+    if not UI.draw(s,"panel",PANEL,{x=s.x,y=s.y,z=Z,sx=s.scale,sy=s.scale}) then return false end
+    if not Font.draw(s.font,"menu_title",s.title:sub(1,18),
+        s.x+math.floor(34*k),s.y+math.floor(2*k),s.text_scale,{z=Z+1,tint=TITLE}) then
         return false
     end
     return draw_rows(s) and cursor(s)
@@ -74,9 +88,16 @@ function M.open(id, spec)
     local s={player_id=id,title=spec.title or "MENU",rows=spec.rows,index=index,
         top=math.max(1,index-3),on_confirm=spec.on_confirm,on_cancel=spec.on_cancel,
         font=spec.font_owner or {player_id=id}, owns_font=not spec.font_owner,
-        arm=ARM_SECONDS}
+        arm=ARM_SECONDS,on_cursor_change=spec.on_cursor_change,
+        x=X,y=Y,scale=PANEL_SCALE,text_scale=1.5}
+    if spec.property_preview then
+        s.scale,s.text_scale=1.5,1.25
+        s.x=math.floor(SCREEN_W-PANEL_W*s.scale-8)
+        s.y=math.floor((SCREEN_H-PANEL_H*s.scale)/2)
+    end
     active[id]=s
     if not Font.allocate(s.font) or not draw(s) then M.close(id,false); return false end
+    cursor_changed(s)
     return true
 end
 
@@ -91,6 +112,7 @@ local function move(s,dir)
     elseif s.index>s.top+3 then s.top=s.index-3 end
     if s.top~=old_top then draw_rows(s) end
     cursor(s)
+    cursor_changed(s)
 end
 
 -- Keep the selection state alive until a short tick-based delay has passed.

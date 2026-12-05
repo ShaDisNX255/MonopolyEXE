@@ -12,10 +12,37 @@ local function notice(ctx,text)
         if ctx.valid() then ctx.back() end
     end)
 end
+-- Camera preview is private to the browsing player. Stop following the virus
+-- before moving to a fixed point; the other players keep their normal camera.
+local function restore_preview(ctx)
+    if not ctx.preview or not ctx.valid() then return end
+    Net.track_with_player_camera(ctx.p.player_id,ctx.p.bot_id)
+    ctx.preview=false
+end
+local function preview(ctx,row)
+    if not ctx.valid() then return end
+    local point=row.space and ctx.spaces[row.space]
+    if not point then restore_preview(ctx); return end
+    local id=ctx.p.player_id
+    if not ctx.preview then
+        Net.track_with_player_camera(id)
+        ctx.preview=true
+    end
+    -- Immediate move avoids queuing slides when quickly scrolling a list.
+    Net.move_player_camera(id,point.x,point.y,point.z,0)
+end
+function A.restore_preview(ctx)
+    restore_preview(ctx)
+end
 local function select(ctx,title,rows,callback)
     if not ctx.valid() then return end
+    local property_list=false
+    for _,row in ipairs(rows) do if row.space then property_list=true; break end end
+    if not property_list then restore_preview(ctx) end
     rows[#rows+1]={id="back",text="BACK"}
     local opened=Menu.open(ctx.p.player_id,{title=title,rows=rows,font_owner=ctx.p,
+        property_preview=property_list,
+        on_cursor_change=property_list and function(row) preview(ctx,row) end or nil,
         on_cancel=function() if ctx.valid() then ctx.back() end end,
         on_confirm=function(choice)
             if not ctx.valid() then return end
@@ -30,7 +57,8 @@ local function properties(g,p,with_level)
             local level=g.levels[space] or 0
             local text="PROP "..space
             if with_level then text=text.." LV"..level.." "..Economy.rent(g,space).."Z" end
-            rows[#rows+1]={id=space,text=text}
+            rows[#rows+1]={id=space,text=text,space=space,
+                tint=Config.group_tints[Config.properties[space].group]}
         end
     end
     return rows

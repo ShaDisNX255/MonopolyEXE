@@ -44,3 +44,20 @@ Solo TRADE is disabled. Native fallback config disables these new actions.
 - Disconnect during menus or trade prompt; all HUDs, pieces, NPCs and ownership
   cleaned. Finish normal round limit, verify results, replay.
 - Rules are provisional and not engine-tested by the author.
+
+## Phase 4B visual refinements
+
+32/33 original checks passed. Remaining feedback was HUD contrast. THICK HUD
+labels now use gold/cyan/mint tints and a dark one- or two-pixel shadow; cash
+digits remain green gradient. Shadows have tracked glyph IDs and use the same
+atlas, so cleanup removes them too.
+
+Property rows use permanent color group tints, not player ownership colors.
+All nonempty property lists use a compact right-side panel and a cursor-change
+callback on initial selection and navigation. The browsing player's camera
+stops tracking their virus and moves directly to the selected board point.
+BACK highlight restores tracking. Property confirmation keeps its preview;
+non-property lists, cancel/back and returning to the turn menu restore tracking.
+Other players' cameras are unchanged. Game termination retains the existing
+camera unlock/cleanup. The exact tints, compact panel and camera behavior need
+visual engine testing. No economy rules changed.

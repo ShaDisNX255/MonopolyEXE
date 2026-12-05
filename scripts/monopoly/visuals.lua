@@ -19,22 +19,30 @@ end
 V.preload = Font.preload
 V.clear_hud = Font.clear
 
+-- Bright colored HUD lettering with a small dark shadow, so labels remain
+-- legible over changing board backgrounds. Keep cash digits untouched.
+local GOLD={r=255,g=213,b=96,color_mode=2}
+local CYAN={r=134,g=220,b=255,color_mode=2}
+local MINT={r=158,g=246,b=177,color_mode=2}
 function V.update_money(p)
-    Font.draw(p,"seat","P" .. p.seat,8,42,2)
-    Font.draw(p,"money",p.money .. "Z",50,40,2,{style="GRADIENT_GREEN"})
+    Font.draw(p,"seat","P" .. p.seat,8,42,2,{tint=GOLD,shadow=true})
+    Font.draw(p,"money",p.money .. "Z",50,40,2,
+        {style="GRADIENT_GREEN",tint=MINT,shadow=true})
 end
 
 function V.show_turn(g, active)
     for _, p in ipairs(g.players) do
         Font.draw(p, "turn", p == active and "YOUR TURN" or
-            ("P" .. active.seat .. " TURN"), 8, 64, 1)
-        Font.draw(p, "round", "ROUND " .. g.round .. " OF " .. g.round_limit, 8, 76, 1)
+            ("P" .. active.seat .. " TURN"), 8, 64, 1,
+            {tint=p==active and GOLD or CYAN,shadow=true})
+        Font.draw(p, "round", "ROUND " .. g.round .. " OF " .. g.round_limit, 8, 76, 1,
+            {tint=CYAN,shadow=true})
     end
 end
 
 function V.show_results(g)
     for _, p in ipairs(g.players) do
-        Font.draw(p, "turn", "GAME OVER", 8, 64, 1)
+        Font.draw(p, "turn", "GAME OVER", 8, 64, 1,{tint=GOLD,shadow=true})
     end
 end
 
