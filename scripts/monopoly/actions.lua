@@ -1,14 +1,13 @@
+local Dialog=require("scripts/monopoly/timed_dialog")
 -- Turn actions: short, cancellable native menus. The match owns input locks.
 local Menu=require("scripts/monopoly/menu")
 local Economy=require("scripts/monopoly/economy")
 local Config=require("scripts/monopoly/config")
 local Visuals=require("scripts/monopoly/visuals")
 local A={}
-local MUG="/server/assets/prog_mug.png"
-local MUG_ANIM="/server/assets/mug.animation"
 local function notice(ctx,text)
     if not ctx.valid() then return end
-    Async.message_player(ctx.p.player_id,text,MUG,MUG_ANIM).and_then(function()
+    Dialog.notice(ctx.g,ctx.p,"TURN ACTION",text,function()
         if ctx.valid() then ctx.back() end
     end)
 end
@@ -75,9 +74,9 @@ function A.develop(ctx)
         local cost=Economy.upgrade_cost(space)
         if not Economy.can_develop(g,p,space) then notice(ctx,"NOT ENOUGH ZENNY!"); return end
         local npc=level==0 and "MR. PROG" or "NORMAL NAVI"
-        Async.question_player(p.player_id,"ADD "..npc.." TO "..Config.properties[space].name.." FOR "..cost..
+        Dialog.ask(g,p,"DEVELOP PROPERTY","ADD "..npc.." TO "..Config.properties[space].name.." FOR "..cost..
             "Z? NEW RENT "..Config.properties[space].rent*Config.development.rent_multiplier[level+1].."Z.",
-            MUG,MUG_ANIM).and_then(function(response)
+            Config.confirm_seconds,function(response)
             if not ctx.valid() then return end
             if response~=1 then ctx.back(); return end
             if not Economy.can_develop(g,p,space) then notice(ctx,"CANNOT DEVELOP THIS PROPERTY!"); return end
@@ -128,8 +127,8 @@ local function offer(ctx,b,t)
     local give,want=describe(t.give),describe(t.want)
     if t.money>0 then give=(t.give and give.." AND " or "")..t.money.."Z"
     elseif t.money<0 then want=(t.want and want.." AND " or "")..(-t.money).."Z" end
-    Async.question_player(a.player_id,"OFFER P"..b.seat.." "..give.." FOR "..want.."?",
-        MUG,MUG_ANIM).and_then(function(response)
+    Dialog.ask(g,a,"CONFIRM OFFER","OFFER P"..b.seat.." "..give.." FOR "..want.."?",
+        Config.confirm_seconds,function(response)
         if not ctx.valid() then return end
         if response~=1 then ctx.back(); return end
         if not Economy.valid_trade(g,a,b,t) or not Net.is_player(b.player_id) then
@@ -159,18 +158,10 @@ local function offer(ctx,b,t)
         end
         rows[#rows+1]={id="accept",text="ACCEPT",tint={r=0,g=100,b=48,color_mode=2}}
         rows[#rows+1]={id="decline",text="DECLINE",tint={r=155,g=35,b=35,color_mode=2}}
-        local opened=Menu.open(b.player_id,{
+        Dialog.open(g,b,{
             title="OFFER FROM P"..a.seat,font_owner=b,property_preview=true,
-            rows=rows,
-            on_cursor_change=function(row) preview(review,row) end,
-            on_confirm=function(choice) resolve(choice=="accept") end,
-            on_cancel=function() resolve(false) end,
-        })
-        if not opened then
-            -- Native fallback if a server-side sprite call fails.
-            Async.question_player(b.player_id,"P"..a.seat.." OFFERS "..give.." FOR YOUR "..want..
-                ". ACCEPT?",MUG,MUG_ANIM).and_then(function(response) resolve(response==1) end)
-        end
+            rows=rows,on_cursor_change=function(row) preview(review,row) end,
+        },Config.trade_seconds,"decline",function(choice) resolve(choice=="accept") end)
     end)
 end
 
@@ -178,18 +169,37 @@ local function cash(ctx,b,t,sign)
     if not ctx.valid() then return end
     local payer=sign==1 and ctx.p or b
     if payer.money<50 then notice(ctx,"NOT ENOUGH ZENNY FOR THIS TRADE!"); return end
-    Async.message_player(ctx.p.player_id,"ENTER ZENNY IN MULTIPLES OF 50. MAX "..payer.money.."Z.",
-        MUG,MUG_ANIM).and_then(function(response)
-        if not ctx.valid() then return end
-        if response==nil then ctx.back(); return end
-        Async.prompt_player(ctx.p.player_id,8,"50").and_then(function(value)
+    local amount=50
+    local max=math.floor(payer.money/50)*50
+    local function rows()
+        return {
+            {id="amount",text="AMOUNT "..amount.."Z",info=true,enabled=false},
+            {id="max",text="MAX "..max.."Z",info=true,enabled=false},
+            {id="confirm",text="CONFIRM"},{id="back",text="BACK"},
+        }
+    end
+    -- Horizontal input changes the amount without moving the action cursor.
+    -- Keep the same menu allocation and decision deadline as it changes.
+    local opened=Menu.open(ctx.p.player_id,{title="L R CHANGE ZENNY",large=false,live=true,
+        font_owner=ctx.p,rows=rows(),
+        on_horizontal=function(direction)
             if not ctx.valid() then return end
-            local n=type(value)=="string" and value:match("^%d+$") and tonumber(value)
-            if not n or n<50 or n%50~=0 or n>payer.money then notice(ctx,"INVALID ZENNY AMOUNT!"); return end
-            t.money=n*sign
-            offer(ctx,b,t)
-        end)
-    end)
+            local next_amount=math.max(50,math.min(max,amount+direction*50))
+            if next_amount==amount then return end
+            amount=next_amount
+            if not Menu.set_rows(ctx.p.player_id,rows()) then ctx.back(); return false end
+            return true
+        end,
+        on_confirm=function(choice)
+            if not ctx.valid() then return end
+            if choice=="back" then ctx.back()
+            elseif choice=="confirm" then
+                t.money=amount*sign
+                offer(ctx,b,t)
+            end
+        end,
+        on_cancel=function() if ctx.valid() then ctx.back() end end})
+    if not opened then ctx.back() end
 end
 function A.trade(ctx)
     local g,a=ctx.g,ctx.p

@@ -1,3 +1,4 @@
+local Dialog=require("scripts/monopoly/timed_dialog")
 -- Native chip aim menu. Preview and actual targeting share chips.plan().
 local B=require("scripts/monopoly/chips")
 local P=require("scripts/monopoly/attack_preview")
@@ -18,7 +19,7 @@ function M.open(ctx)
         if ctx.valid() then ctx.back() end
     end
     local function notice(text)
-        Async.message_player(p.player_id,text).and_then(function()
+        Dialog.notice(g,p,"BATTLE CHIP",text,function()
             if ctx.valid() then back() end
         end)
     end
@@ -59,7 +60,7 @@ function M.open(ctx)
         local question="USE "..chip:upper().."?"
         if plan and #plan.targets==0 then question="NO TARGETS! USE "..chip:upper().." ANYWAY?"
         elseif info.shield and p.shield then question="REPLACE CURRENT DEFENSE WITH "..chip:upper().."?" end
-        Async.question_player(p.player_id,question).and_then(function(response)
+        Dialog.ask(g,p,chip:upper(),question,C.confirm_seconds,function(response)
             if not ctx.valid() then return end
             if response~=1 then back(); return end
             reset()

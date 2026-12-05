@@ -62,6 +62,21 @@ function V.show_chip(p)
     else Font.erase(p,"shield",false) end
 end
 
+-- Draw only when the displayed second changes; no repeated idle redraws.
+function V.show_timer(g,seconds)
+    local text=seconds and ("TIME "..seconds.."S") or nil
+    for _,p in ipairs(g.players) do
+        if p.timer_text~=text then
+            p.timer_text=text
+            if text then
+                local tint=seconds<=10 and {r=255,g=120,b=100,color_mode=2}
+                    or (seconds<=20 and GOLD or {r=225,g=241,b=255,color_mode=2})
+                Font.draw(p,"timer",text,365,42,1.5,{tint=tint,shadow=true})
+            else Font.erase(p,"timer",false) end
+        end
+    end
+end
+
 function V.show_turn(g, active)
     for _, p in ipairs(g.players) do
         Font.draw(p, "turn", p == active and "YOUR TURN" or

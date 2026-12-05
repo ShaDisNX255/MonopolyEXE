@@ -92,4 +92,17 @@ C.test_start_chips={}
 C.test_start_positions={}
 -- Character selection shares one server-tick countdown across participants.
 C.selection_seconds=60
+-- All match deadlines use server tick delta, not wall clock.
+C.turn_seconds=60
+C.purchase_seconds=15
+C.trade_seconds=20
+C.confirm_seconds=15
+C.notice_seconds=8
+-- Cosmetic only: neither animation duration affects the actual dice RNG.
+-- ROLL_ANIMATION has 18 frames at 0.06s each.
+C.dice_spin_seconds=1.08
+C.dice_hold_seconds=0.9
+-- Dice audio disabled pending confirmation of sound-effect cancellation support.
+C.dice_roll_sfx=nil
+C.dice_stop_sfx=nil
 return C
