@@ -123,6 +123,7 @@ function M.open(id, spec)
         visible=visible,large=spec.large,live=spec.live,
         font=spec.font_owner or {player_id=id}, owns_font=not spec.font_owner,
         arm=ARM_SECONDS,on_cursor_change=spec.on_cursor_change,
+        on_horizontal=spec.on_horizontal,
         x=X,y=Y,scale=PANEL_SCALE,text_scale=1.5}
     if spec.large then
         s.x=math.floor((SCREEN_W-142*PANEL_SCALE)/2)
@@ -230,6 +231,10 @@ Net:on("virtual_input",function(event)
         if input.state==Enums.InputState.PRESSED then
             if input.name==I.MOVE_UP or input.name==I.UI_UP then move(s,-1); return
             elseif input.name==I.MOVE_DOWN or input.name==I.UI_DOWN then move(s,1); return
+            elseif s.on_horizontal and (input.name==I.MOVE_LEFT or input.name==I.UI_LEFT) then
+                s.on_horizontal(-1); return
+            elseif s.on_horizontal and (input.name==I.MOVE_RIGHT or input.name==I.UI_RIGHT) then
+                s.on_horizontal(1); return
             elseif input.name==I.CONFIRM then select_row(s,false); return
             elseif input.name==I.CANCEL then select_row(s,true); return end
         end

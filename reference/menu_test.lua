@@ -151,3 +151,49 @@ Menu.close("switch",false)
 eq(next(objects),nil)
 eq(next(sprites),nil)
 print("Panel texture switch mock tests passed")
+
+-- Compact amount selector: horizontal input changes the value without
+-- changing the Confirm/Back cursor; closed menus ignore later input.
+local amount, horizontal_calls, choice=50,0,nil
+local function cash_rows()
+    return {{id="amount",text="AMOUNT "..amount.."Z",enabled=false,info=true},
+        {id="max",text="MAX 150Z",enabled=false,info=true},
+        {id="confirm",text="CONFIRM"},{id="back",text="BACK"}}
+end
+assert(Menu.open("cash",{title="L R CHANGE ZENNY",large=false,live=true,
+    rows=cash_rows(),on_horizontal=function(dir)
+        horizontal_calls=horizontal_calls+1
+        amount=math.max(50,math.min(150,amount+dir*50))
+        assert(Menu.set_rows("cash",cash_rows()))
+    end,on_confirm=function(id) choice=id end}))
+press("cash","UI Right") -- initial arm
+eq(amount,50)
+Menu.tick(.3)
+press("cash","Move Right")
+eq(amount,100)
+press("cash","UI Right")
+eq(amount,150)
+press("cash","Move Right")
+eq(amount,150)
+press("cash","Move Down") -- Back
+press("cash","UI Left")
+eq(amount,100)
+press("cash","Confirm")
+eq(choice,"back")
+Menu.tick(.2)
+press("cash","Move Up") -- Confirm
+press("cash","Move Left")
+eq(amount,50)
+press("cash","UI Left")
+eq(amount,50)
+press("cash","UI Right",2) -- held event is not a second press
+eq(amount,50)
+press("cash","Confirm")
+eq(choice,"confirm")
+Menu.close("cash",false)
+press("cash","Move Right")
+eq(amount,50)
+eq(horizontal_calls,6)
+eq(next(objects),nil)
+eq(next(sprites),nil)
+print("Horizontal amount selector mock tests passed")

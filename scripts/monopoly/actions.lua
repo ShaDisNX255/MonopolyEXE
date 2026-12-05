@@ -175,26 +175,26 @@ local function cash(ctx,b,t,sign)
         return {
             {id="amount",text="AMOUNT "..amount.."Z",info=true,enabled=false},
             {id="max",text="MAX "..max.."Z",info=true,enabled=false},
-            {id=50,text="ADD 50",enabled=amount<max},
-            {id=500,text="ADD 500",enabled=amount<max},
-            {id=-50,text="SUB 50",enabled=amount>50},
-            {id=-500,text="SUB 500",enabled=amount>50},
             {id="confirm",text="CONFIRM"},{id="back",text="BACK"},
         }
     end
-    -- Native text entry can't be dismissed at a deadline. This live menu
-    -- supports the same arbitrary multiples of 50 without a native widget.
-    local opened=Menu.open(ctx.p.player_id,{title="TRADE ZENNY",large=true,live=true,
+    -- Horizontal input changes the amount without moving the action cursor.
+    -- Keep the same menu allocation and decision deadline as it changes.
+    local opened=Menu.open(ctx.p.player_id,{title="L R CHANGE ZENNY",large=false,live=true,
         font_owner=ctx.p,rows=rows(),
+        on_horizontal=function(direction)
+            if not ctx.valid() then return end
+            local next_amount=math.max(50,math.min(max,amount+direction*50))
+            if next_amount==amount then return end
+            amount=next_amount
+            if not Menu.set_rows(ctx.p.player_id,rows()) then ctx.back() end
+        end,
         on_confirm=function(choice)
             if not ctx.valid() then return end
             if choice=="back" then ctx.back()
             elseif choice=="confirm" then
                 t.money=amount*sign
                 offer(ctx,b,t)
-            else
-                amount=math.max(50,math.min(max,amount+choice))
-                if not Menu.set_rows(ctx.p.player_id,rows()) then ctx.back() end
             end
         end,
         on_cancel=function() if ctx.valid() then ctx.back() end end})

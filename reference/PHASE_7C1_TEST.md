@@ -14,8 +14,11 @@ existing chip reward fallback, but in-match decisions now always use menus.
 - Purchase 15s declines; chip replacement/FullCust/AreaSteal/development/
   chip use/end-game confirmations 15s defaults NO. AreaSteal default pays rent.
 - Trade review 20s defaults decline; turn expiry cancels both participants'
-  UI and restores cameras before rolling. Cash entry is now a live tall
-  amount menu with +/- 50 and 500 steps, any legal multiple of 50 attainable.
+  UI and restores cameras before rolling. Cash entry is a compact live
+  amount selector: left/right subtract/add 50Z, up/down select Confirm/Back.
+  Starts at 50Z and clamps to the payer's available balance rounded down
+  to a multiple of 50. Confirm opens the existing offer review flow.
+  Test both input aliases, limits, cursor preservation and timeout cleanup.
 - Informational menus auto-continue after 8s per page, including simultaneous
   attack results. Long messages use tall panels or pages; short ones compact.
   Native textbox mugs are temporarily absent in gameplay notices.
