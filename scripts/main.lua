@@ -1,9 +1,11 @@
--- MonopolyEXE Phase 2: one shared multiplayer test table.
+-- MonopolyEXE Phase 3: multiplayer economy and finite matches.
 local Direction = require("scripts/libs/direction")
 local Visuals = require("scripts/monopoly/visuals")
+local Config = require("scripts/monopoly/config")
+local Economy = require("scripts/monopoly/economy")
 
 local LOBBY, BOARD = "default", "Table1"
-local MIN_PLAYERS, MAX_PLAYERS = 1, 4 -- Set minimum to 2 for release.
+local MIN_PLAYERS, MAX_PLAYERS = Config.min_players, Config.max_players
 local SPACE_COUNT = 20
 local STEP_SECONDS, ARRIVAL_SECONDS = 0.40, 0.50
 local TRANSFER_TIMEOUT = 60
@@ -194,7 +196,7 @@ local function finish_game(g, reason, disconnected_id)
     log("Match cleanup complete; Table1 bots remaining: " .. #Net.list_bots(BOARD))
 end
 
-local function start_match(l, id)
+local function start_match(l, id, round_limit)
     if lobby ~= l or l.host ~= id or game or next(return_pending) then return false end
     if #l.players < MIN_PLAYERS or ready_count(l) ~= #l.players then return false end
     for _, p in ipairs(l.players) do
@@ -203,7 +205,9 @@ local function start_match(l, id)
         if prompts[p.player_id] or not in_area(p.player_id, LOBBY) or
             (p.player_id ~= id and Net.is_player_busy(p.player_id)) then return false end
     end
-    local g = {players=l.players, order={}, phase="transferring", elapsed=0, turn=0}
+    local g = {players=l.players, order={}, phase="transferring", elapsed=0, turn=0,
+        round_limit=round_limit}
+    Economy.begin(g)
     local pool = {table.unpack(TEXTURES)}
     for seat, p in ipairs(g.players) do
         p.seat, p.position = seat, 1
@@ -219,7 +223,8 @@ local function start_match(l, id)
     lobby, game = nil, g
     local order = {}
     for _, p in ipairs(g.order) do order[#order+1] = "P" .. p.seat end
-    log("Starting " .. #g.players .. " player match; turn order: " .. table.concat(order, ", "))
+    log("Starting " .. #g.players .. " player match, " .. round_limit ..
+        " rounds; turn order: " .. table.concat(order, ", "))
     for _, p in ipairs(g.players) do
         if game ~= g then break end
         Net.lock_player_input(p.player_id)
@@ -291,10 +296,24 @@ Net:on("actor_interaction", function(event)
         if #l.players >= MIN_PLAYERS and ready_count(l) == #l.players then
             ask_menu(id, token, status(l) .. " START THE GAME?", function(yes)
                 if not yes then cancel_prompt(); return end
-                finish_menu(id, token)
-                if not start_match(l, id) then
-                    Net.message_player(id, "NOT EVERYONE IS READY OR FREE. TRY AGAIN!", MUG, MUG_ANIM)
+                -- Use the already-tested yes/no response convention rather
+                -- than assuming quiz response indices.
+                local function choose_rounds(index)
+                    local rounds = Config.round_options[index]
+                    ask_menu(id, token, "PLAY " .. rounds .. " ROUNDS?", function(accept)
+                        if lobby ~= l or l.host ~= id then finish_menu(id, token); return end
+                        if not accept then
+                            if index < #Config.round_options then choose_rounds(index + 1)
+                            else finish_menu(id, token) end
+                            return
+                        end
+                        finish_menu(id, token)
+                        if not start_match(l, id, rounds) then
+                            Net.message_player(id, "NOT EVERYONE IS READY OR FREE. TRY AGAIN!", MUG, MUG_ANIM)
+                        end
+                    end)
                 end
+                choose_rounds(1)
             end)
         else
             ask_menu(id, token, status(l) .. " WAIT FOR PLAYERS?", function(yes)
@@ -379,6 +398,116 @@ end
 local function is_turn(g, p, phase)
     return game == g and g.active == p and g.phase == phase
 end
+-- Native results messages are acknowledged independently by each player.
+local function show_results(g, reason)
+    if game ~= g then return end
+    g.phase, g.elapsed = "results", 0
+    local ranked = Economy.standings(g)
+    local winners = {}
+    for _, entry in ipairs(ranked) do
+        if entry.rank == 1 then winners[#winners+1] = "P" .. entry.player.seat end
+    end
+    local headline = #winners == 1 and (winners[1] .. " WINS!") or
+        (table.concat(winners, " AND ") .. " TIE!")
+    log("Results: " .. reason .. "; " .. headline)
+    local messages = {reason .. " " .. headline}
+    for _, entry in ipairs(ranked) do
+        local p = entry.player
+        local text = "#" .. entry.rank .. " P" .. p.seat .. ": " .. entry.worth ..
+            "Z NET WORTH (" .. p.money .. "Z CASH)" .. (p.bankrupt and " BANKRUPT" or "")
+        messages[#messages+1] = text
+        log(text)
+    end
+    g.results_remaining = #g.players
+    Visuals.show_results(g)
+    local function send(p, index)
+        if game ~= g or g.phase ~= "results" then return end
+        if not in_area(p.player_id, BOARD) then
+            finish_game(g, "player unavailable during results"); return
+        end
+        if index > #messages then
+            g.results_remaining = g.results_remaining - 1
+            if g.results_remaining == 0 then finish_game(g, reason) end
+            return
+        end
+        Async.message_player(p.player_id, messages[index], MUG, MUG_ANIM).and_then(function(response)
+            if game ~= g or g.phase ~= "results" then return end
+            if response == nil then finish_game(g, "results dialogue ended"); return end
+            send(p, index+1)
+        end)
+    end
+    for _, p in ipairs(g.players) do send(p, 1) end
+end
+
+local function complete_turn(g, p)
+    if game ~= g or g.active ~= p then return end
+    Visuals.shuffle_data(g)
+    if p.bankrupt then show_results(g, "P" .. p.seat .. " IS BANKRUPT!"); return end
+    if Economy.complete_turn(g) then show_results(g, "ROUND LIMIT REACHED!"); return end
+    g.phase, g.elapsed = "landed", 0
+end
+
+local function landing_message(g, p, message)
+    g.phase = "landing_message"
+    Async.message_player(p.player_id, message, MUG, MUG_ANIM).and_then(function(response)
+        if not is_turn(g, p, "landing_message") then return end
+        if response == nil then finish_game(g, "landing dialogue ended"); return end
+        complete_turn(g, p)
+    end)
+end
+
+local function resolve_landing(g, p)
+    local space = p.position
+    local info = Config.properties[space]
+    if not info then
+        -- Corners and Mystery Data have no rewards yet.
+        complete_turn(g, p)
+        return
+    end
+    local owner = g.owners[space]
+    if owner == p then
+        landing_message(g, p, "PROPERTY " .. space .. " IS YOURS!")
+    elseif owner then
+        local result = Economy.pay_rent(g, p, space)
+        Visuals.update_money(p)
+        Visuals.update_money(owner)
+        log("P" .. p.seat .. " paid P" .. owner.seat .. " " .. result.paid ..
+            "Z of " .. result.due .. "Z rent; balance " .. p.money ..
+            "; bankrupt " .. tostring(result.bankrupt))
+        if result.bankrupt then
+            complete_turn(g, p)
+        else
+            landing_message(g, p, "PAID P" .. owner.seat .. " " .. result.paid .. "Z RENT!")
+        end
+    elseif p.money < info.price then
+        landing_message(g, p, "PROPERTY " .. space .. " COSTS " .. info.price ..
+            "Z. NOT ENOUGH ZENNY!")
+    else
+        g.phase = "purchase"
+        Async.question_player(p.player_id, "BUY PROPERTY " .. space .. " FOR " ..
+            info.price .. "Z? RENT " .. info.rent .. "Z.", MUG, MUG_ANIM).and_then(function(response)
+            if not is_turn(g, p, "purchase") then return end
+            if response == nil then finish_game(g, "purchase dialogue ended"); return end
+            if response ~= 1 then
+                log("P" .. p.seat .. " declined property " .. space)
+                complete_turn(g, p)
+                return
+            end
+            local bought, full_set = Economy.buy(g, p, space)
+            if not bought then
+                landing_message(g, p, "PURCHASE COULD NOT BE COMPLETED!")
+                return
+            end
+            Visuals.claim(g, p, spaces[space], space)
+            Visuals.update_money(p)
+            log("P" .. p.seat .. " bought property " .. space .. " for " ..
+                info.price .. "Z; balance " .. p.money .. "; full set " .. tostring(full_set))
+            landing_message(g, p, full_set and
+                "COLOR SET COMPLETE! BASE RENT DOUBLED!" or "PROPERTY PURCHASED!")
+        end)
+    end
+end
+
 local function next_turn(g)
     if game ~= g then return end
     g.turn = g.turn % #g.order + 1
@@ -392,7 +521,8 @@ local function next_turn(g)
     end
     Visuals.show_turn(g, p)
     g.phase = "question"
-    log("Turn: P" .. p.seat .. " (" .. p.name .. "), space " .. p.position)
+    log("Round " .. g.round .. "/" .. g.round_limit .. ": P" .. p.seat ..
+        " (" .. p.name .. "), space " .. p.position .. ", balance " .. p.money)
     Async.question_player(p.player_id, "P" .. p.seat .. ", SPACE " .. p.position .. ". ROLL THE DICE? (NO ENDS TEST)",
         MUG, MUG_ANIM).and_then(function(response)
         if not is_turn(g, p, "question") then return end
@@ -443,20 +573,27 @@ Net:on("tick", function(event)
         if t >= 1 then
             local previous = p.position
             p.position = g.next_position
+            if p.position == 1 then
+                local reward = Economy.pass_start(p)
+                Visuals.update_money(p)
+                log("P" .. p.seat .. " passed START: +" .. reward .. "Z; balance " .. p.money)
+            end
             reflow_tile(g, previous, p)
             reflow_tile(g, p.position, p)
             g.remaining = g.remaining - 1
             if g.remaining > 0 then start_step(g, p)
             else
                 log("P" .. p.seat .. " landed on space " .. p.position)
-                Visuals.landed(g, p, spaces[p.position])
-                g.phase, g.elapsed = "landed", 0
+                resolve_landing(g, p)
             end
         end
     elseif g.phase == "landed" then
         g.elapsed = g.elapsed + dt
         if g.elapsed >= ARRIVAL_SECONDS then next_turn(g) end
+    elseif g.phase == "results" then
+        g.elapsed = g.elapsed + dt
+        if g.elapsed >= 120 then finish_game(g, "results timeout") end
     end
 end)
 
-log("Phase 2 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")
+log("Phase 3 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")
