@@ -427,10 +427,11 @@ Net:on("player_disconnect", function(event)
     end
 end)
 
-local function start_step(g, p)
+local function start_step(g, p, direction)
+    -- Normal rolls advance; forced movement follows the selected attack direction.
     -- Start at the actual bot position to avoid jumping when leaving a group.
     g.from = copy_pos(Net.get_bot_position(p.bot_id))
-    g.next_position = p.position % SPACE_COUNT + 1
+    g.next_position = Chips.wrap(p.position + (direction or 1))
     g.target = piece_point(g, p, g.next_position)
     g.elapsed = 0
     Net.set_bot_direction(p.bot_id,
@@ -653,12 +654,17 @@ local function execute_chip(g,p,chip,dir,back)
         assert(Chips.consume(p,chip))
         if #plan.targets==0 then messages[#messages+1]="NO TARGETS HIT!" end
         for _,q in ipairs(plan.targets) do
-            local hit=Chips.hit(p,q,info)
+            local hit=Chips.hit(p,q,info,dir)
             local text="P"..q.seat.." LOST "..hit.lost.."Z"
             if hit.block then text=text.." ("..hit.block..")" end
             if hit.counter>0 then text=text.."; P"..p.seat.." COUNTERED FOR "..hit.counter.."Z" end
             if hit.slow then text=text.." SLOWED" end
-            if hit.push>0 then queue[#queue+1]={player=q,steps=hit.push} end
+            if hit.push~=0 then
+                queue[#queue+1]={player=q,steps=math.abs(hit.push),
+                    direction=hit.push<0 and -1 or 1}
+                text=text.." PUSHED "..math.abs(hit.push)..
+                    (hit.push<0 and " BACKWARD" or " FORWARD")
+            end
             messages[#messages+1]=text.."!"
             Net.shake_player_camera(q.player_id,2,0.25)
         end
@@ -700,6 +706,7 @@ local function execute_chip(g,p,chip,dir,back)
         g.phase="chip_push"
         g.push_target=q
         g.push_remaining=push.steps
+        g.push_direction=push.direction
         for _,member in ipairs(g.players) do
             Net.track_with_player_camera(member.player_id,q.bot_id)
         end
@@ -711,10 +718,10 @@ local function execute_chip(g,p,chip,dir,back)
                 messages[#messages+1]="P"..q.seat.." PAID P"..owner.seat..
                     " "..rent.paid.."Z FORCED RENT!"
             end
-            g.push_target,g.push_done=nil,nil
+            g.push_target,g.push_done,g.push_direction=nil,nil,nil
             push_next()
         end
-        start_step(g,q)
+        start_step(g,q,g.push_direction)
     end
     push_next()
 end
@@ -874,7 +881,7 @@ Net:on("tick", function(event)
             reflow_tile(g, p.position, p)
             if forced then
                 g.push_remaining=g.push_remaining-1
-                if g.push_remaining>0 then start_step(g,p)
+                if g.push_remaining>0 then start_step(g,p,g.push_direction)
                 else g.push_done() end
             else
                 g.remaining = g.remaining - 1

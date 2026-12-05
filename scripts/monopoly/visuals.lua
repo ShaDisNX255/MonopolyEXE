@@ -7,7 +7,14 @@ local Direction = require("scripts/libs/direction")
 local DEV_IDS = {[2]=43,[3]=44,[5]=45,[7]=46,[9]=48,[10]=49,
     [13]=50,[14]=51,[17]=52,[18]=53,[19]=54,[20]=55}
 local DEV_ASSETS = {"prog","normal-navi-bn4_green"}
-local COLORS = {1, 4, 8, 10}
+-- Pair each ownership tile GID with a bright matching HUD tint.
+-- This is the permanent seat palette, not the property group palette.
+local COLORS = {
+    {gid=1, tint={r=255,g=91,b=91,color_mode=2}},   -- P1 red
+    {gid=4, tint={r=118,g=238,b=86,color_mode=2}},  -- P2 green
+    {gid=8, tint={r=97,g=167,b=255,color_mode=2}},  -- P3 blue
+    {gid=10,tint={r=255,g=116,b=191,color_mode=2}}, -- P4 pink
+}
 local MD_IDS = {34, 35, 36, 37}
 local GREEN, BLUE = 28, 20
 
@@ -26,7 +33,7 @@ local GOLD={r=255,g=213,b=96,color_mode=2}
 local CYAN={r=134,g=220,b=255,color_mode=2}
 local MINT={r=158,g=246,b=177,color_mode=2}
 function V.update_money(p)
-    Font.draw(p,"seat","P" .. p.seat,8,42,2,{tint=GOLD,shadow=true})
+    Font.draw(p,"seat","P" .. p.seat,8,42,2,{tint=COLORS[p.seat].tint,shadow=true})
     Font.draw(p,"money",p.money .. "Z",50,40,2,
         {style="GRADIENT_GREEN",tint=MINT,shadow=true})
 end
@@ -110,7 +117,7 @@ function V.claim(g, p, point, space)
             local tile = assert(Net.get_tile(BOARD, x, y, z), "Missing floor tile")
             g.original_tiles[space] = {x=x, y=y, z=z, tile=tile}
         end
-        local gid = COLORS[p.seat]
+        local gid = COLORS[p.seat].gid
         Net.set_tile(BOARD, x, y, z, gid)
         print("[MonopolyEXE] P" .. p.seat .. " property " .. space .. " -> GID " .. gid)
     end)

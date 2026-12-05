@@ -26,9 +26,10 @@ inability to pay full damage causes bankruptcy, exact payment to zero does not.
   rolling, before movement, with the same die modifier on mandatory reroll.
   AreaSteal is offered on landing on an opponent's property instead of rent;
   ownership transfers with upgrades, no price, no unowned property target.
-- AirShot forced movement follows board direction, animates stepwise; only
-  destination owned by another player charges rent. No Start cash, Mystery
-  Data, purchase or AreaSteal prompt, and no loss of victim turn.
+- AirShot forced movement follows the chosen firing direction (forward or
+  backward), animates stepwise and wraps at Start; only the destination
+  owned by another player charges rent. No Start cash, Mystery Data, purchase
+  or AreaSteal prompt, and no loss of victim turn.
 - Empty offensive shots may be deliberately confirmed and consume the chip.
 
 ## Preview
@@ -67,3 +68,16 @@ For a guaranteed MD chip reward, set the appropriate mystery reward pool to
 - Damage and forced rent bankruptcy; cleanup on disconnect during aim, attack,
   forced movement and message; all indicators/HUDs cleared; new game resets.
 - Standalone rules: lua reference/chips_test.lua.
+
+## Final visual and movement refinements
+
+All 29 original engine checks reported passing. Seat labels P1/P2/P3/P4
+now use red/green/blue/pink HUD tints respectively, paired with the same
+ownership GIDs. Dark shadows and other HUD colors remain unchanged.
+
+AirShot1/2 push in the selected firing direction, including targets sharing
+the shooter's tile. Test P1 on space 4, P2 on space 2 with AirShot1 or AirShot2
+firing backward: P2 ends on 1 or 20 respectively. No Start reward, no
+intermediate rent. With AirShot2 on a target at space 1, backward ends at 19.
+Test forward pushes, defensive blocking and regular forward dice movement too.
+Standalone tests now cover signed push results and wrapping. No balance changes.

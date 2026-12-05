@@ -54,4 +54,25 @@ for color,pool in pairs(C.chip_rewards) do
     end
     eq(total,100)
 end
+-- Check both AirShot directions, including wrap and defensive effects.
+local attacker,victim=player(1,4),player(2,2)
+for _,dir in ipairs({1,-1}) do
+    for _,name in ipairs({"AirShot1","AirShot2"}) do
+        local info=C.chips[name]
+        local result=B.hit(attacker,victim,info,dir)
+        eq(result.push,info.push*dir)
+        eq(result.lost,info.damage)
+        victim.shield="barrier"
+        result=B.hit(attacker,victim,info,dir)
+        eq(result.push,0)
+        victim.money=1500
+        victim.shield="invis"
+        eq(B.hit(attacker,victim,info,dir).push,0)
+        B.clear_shield(victim)
+    end
+end
+eq(B.wrap(1-1),20)
+eq(B.wrap(2-2),20)
+eq(B.wrap(20+1),1)
+eq(B.wrap(19+2),1)
 print("Battle chip rule tests passed")

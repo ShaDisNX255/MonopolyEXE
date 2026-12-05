@@ -96,7 +96,9 @@ function B.damage(p,amount)
     if lost<amount then p.bankrupt=true end
     return lost
 end
-function B.hit(a,b,info)
+-- Signed displacement: negative means backward around the board.
+-- A shared-square target follows the selected firing direction as well.
+function B.hit(a,b,info,dir)
     local result={lost=0,push=0,counter=0}
     if b.shield=="invis" then result.block="INVIS"; return result end
     if b.shield=="antidmg" then
@@ -110,7 +112,7 @@ function B.hit(a,b,info)
         B.clear_shield(b)
         result.block="BARRIER"
         amount=math.max(0,amount-C.barrier_reduction)
-    else result.push=info.push or 0 end
+    else result.push=(info.push or 0)*(dir==-1 and -1 or 1) end
     result.lost=B.damage(b,amount)
     if b.bankrupt then result.push=0 end
     if info.slow and not b.bankrupt then b.roll_modifier="bugfrag"; result.slow=true end
