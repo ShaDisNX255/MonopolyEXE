@@ -173,8 +173,10 @@ local function start_match(l, id)
     if lobby ~= l or l.host ~= id or game or next(return_pending) then return false end
     if #l.players < MIN_PLAYERS or ready_count(l) ~= #l.players then return false end
     for _, p in ipairs(l.players) do
+        -- The host has just answered the start question. Its response callback
+        -- may run before the engine clears the busy flag, as in Phase 1.
         if prompts[p.player_id] or not in_area(p.player_id, LOBBY) or
-            Net.is_player_busy(p.player_id) then return false end
+            (p.player_id ~= id and Net.is_player_busy(p.player_id)) then return false end
     end
     local g = {players=l.players, order={}, phase="transferring", elapsed=0, turn=0}
     local pool = {table.unpack(TEXTURES)}
@@ -364,7 +366,7 @@ local function next_turn(g)
     Visuals.show_turn(g, p)
     g.phase = "question"
     log("Turn: P" .. p.seat .. " (" .. p.name .. "), space " .. p.position)
-    Async.question_player(p.player_id, "P" .. p.seat .. ", YOUR TURN! ROLL THE DICE? (NO ENDS TEST)",
+    Async.question_player(p.player_id, "P" .. p.seat .. ", SPACE " .. p.position .. ". ROLL THE DICE? (NO ENDS TEST)",
         MUG, MUG_ANIM).and_then(function(response)
         if not is_turn(g, p, "question") then return end
         if response == nil then finish_game(g, "turn dialogue ended"); return end
