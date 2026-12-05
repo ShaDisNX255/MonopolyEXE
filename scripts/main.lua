@@ -1,9 +1,10 @@
--- MonopolyEXE Phase 4A: native custom menus.
+-- MonopolyEXE Phase 4B: property development and trading.
 local Direction = require("scripts/libs/direction")
 local Visuals = require("scripts/monopoly/visuals")
 local Config = require("scripts/monopoly/config")
 local Economy = require("scripts/monopoly/economy")
 local Menu = require("scripts/monopoly/menu")
+local Actions = require("scripts/monopoly/actions")
 
 local LOBBY, BOARD = "default", "Table1"
 local MIN_PLAYERS, MAX_PLAYERS = Config.min_players, Config.max_players
@@ -474,7 +475,8 @@ end
 
 local function landing_message(g, p, message)
     g.phase = "landing_message"
-    Async.message_player(p.player_id, message, MUG, MUG_ANIM).and_then(function(response)
+    local mug, anim = Visuals.development_mug(g,p.position)
+    Async.message_player(p.player_id, message, mug or MUG, anim or MUG_ANIM).and_then(function(response)
         if not is_turn(g, p, "landing_message") then return end
         if response == nil then finish_game(g, "landing dialogue ended"); return end
         complete_turn(g, p)
@@ -491,7 +493,7 @@ local function resolve_landing(g, p)
     end
     local owner = g.owners[space]
     if owner == p then
-        landing_message(g, p, "PROPERTY " .. space .. " IS YOURS!")
+        landing_message(g, p, info.name .. " IS YOURS!")
     elseif owner then
         local result = Economy.pay_rent(g, p, space)
         Visuals.update_money(p)
@@ -502,14 +504,14 @@ local function resolve_landing(g, p)
         if result.bankrupt then
             complete_turn(g, p)
         else
-            landing_message(g, p, "PAID P" .. owner.seat .. " " .. result.paid .. "Z RENT!")
+            landing_message(g, p, "PAID P" .. owner.seat .. " " .. result.paid .. "Z RENT AT " .. info.name .. "!")
         end
     elseif p.money < info.price then
-        landing_message(g, p, "PROPERTY " .. space .. " COSTS " .. info.price ..
+        landing_message(g, p, info.name .. " COSTS " .. info.price ..
             "Z. NOT ENOUGH ZENNY!")
     else
         g.phase = "purchase"
-        Async.question_player(p.player_id, "BUY PROPERTY " .. space .. " FOR " ..
+        Async.question_player(p.player_id, "BUY " .. info.name .. " FOR " ..
             info.price .. "Z? RENT " .. info.rent .. "Z.", MUG, MUG_ANIM).and_then(function(response)
             if not is_turn(g, p, "purchase") then return end
             if response == nil then finish_game(g, "purchase dialogue ended"); return end
@@ -528,7 +530,7 @@ local function resolve_landing(g, p)
             log("P" .. p.seat .. " bought property " .. space .. " for " ..
                 info.price .. "Z; balance " .. p.money .. "; full set " .. tostring(full_set))
             landing_message(g, p, full_set and
-                "COLOR SET COMPLETE! BASE RENT DOUBLED!" or "PROPERTY PURCHASED!")
+                "COLOR SET COMPLETE! BASE RENT DOUBLED!" or (info.name .. " PURCHASED!"))
         end)
     end
 end
@@ -576,10 +578,23 @@ local function next_turn(g)
         if not Config.use_custom_menus then native_prompt(); return end
         local opened=Menu.open(p.player_id,{
             title="YOUR TURN",font_owner=p,
-            rows={{id="roll",text="ROLL DICE"},{id="end",text="END GAME"}},
+            rows={{id="roll",text="ROLL DICE"},
+                {id="develop",text="PROPERTIES"},{id="trade",text="TRADE",enabled=#g.players>1},
+                {id="end",text="END GAME"}},
             on_confirm=function(choice)
                 if not is_turn(g,p,"question") then return end
                 if choice=="roll" then roll(); return end
+                if choice=="develop" or choice=="trade" then
+                    local ctx={g=g,p=p,spaces=spaces,
+                        valid=function() return is_turn(g,p,"question") end}
+                    ctx.back=function()
+                        if not ctx.valid() then return end
+                        Actions.restore_preview(ctx)
+                        open_turn_menu()
+                    end
+                    if choice=="develop" then Actions.develop(ctx) else Actions.trade(ctx) end
+                    return
+                end
                 g.phase="end_confirm"
                 Async.question_player(p.player_id,"END THIS GAME?",MUG,MUG_ANIM).and_then(function(response)
                     if not is_turn(g,p,"end_confirm") then return end
@@ -648,4 +663,4 @@ Net:on("tick", function(event)
     end
 end)
 
-log("Phase 4A ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")
+log("Phase 4B ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")

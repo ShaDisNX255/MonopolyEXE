@@ -45,13 +45,28 @@ function F.draw(p, line, value, x, y, scale, opts)
                 local id = prefix .. i
                 used[id] = true
                 p.glyphs[id] = true
+                local style = opts.style=="GRADIENT_GREEN" and char:match("%d") and
+                    "GRADIENT_GREEN_" or "THICK_"
+                local advance = opts.style=="GRADIENT_GREEN" and 8 or 7
                 local props = {
-                    id = id, x = x + math.floor((i - 1) * 7 * scale), y = y, z = opts.z or 10,
-                    sx = scale, sy = scale, anim_state = "THICK_" .. char,
+                    id = id, x = x + math.floor((i - 1) * advance * scale), y = y, z = opts.z or 10,
+                    sx = scale, sy = scale, anim_state = style .. char,
                 }
-                if opts.tint then
+                -- Preserve the atlas's green gradient; tint only THICK glyphs
+                -- when a line mixes the two styles (e.g. cash + Z suffix).
+                if opts.tint and style=="THICK_" then
                     props.r, props.g, props.b = opts.tint.r, opts.tint.g, opts.tint.b
                     props.color_mode = opts.tint.color_mode or 0
+                end
+                if opts.shadow and style=="THICK_" then
+                    local shadow_id=id .. "_shadow"
+                    used[shadow_id],p.glyphs[shadow_id]=true,true
+                    local offset=math.max(1,math.floor(scale))
+                    Net.player_draw_sprite(p.player_id,SPRITE,{
+                        id=shadow_id,x=props.x+offset,y=y+offset,z=props.z-1,
+                        sx=scale,sy=scale,anim_state=props.anim_state,
+                        r=20,g=27,b=43,color_mode=2,
+                    })
                 end
                 Net.player_draw_sprite(p.player_id, SPRITE, props)
             end
