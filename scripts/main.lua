@@ -221,7 +221,14 @@ local function start_match(l, id, round_limit)
     local pool = {table.unpack(TEXTURES)}
     for seat, p in ipairs(g.players) do
         Chips.begin(p)
-        p.seat, p.position = seat, 1
+        p.seat, p.position = seat, Config.test_start_positions[seat] or 1
+        assert(p.position%1==0 and p.position>=1 and p.position<=SPACE_COUNT,
+            "Invalid test start space")
+        local test_chip=Config.test_start_chips[seat]
+        if test_chip then
+            assert(Config.chips[test_chip],"Invalid test start chip")
+            p.chip=test_chip
+        end
         p.texture = table.remove(pool, math.random(#pool))
         p.lobby_position = copy_pos(Net.get_player_position(p.player_id))
         p.lobby_direction = Net.get_player_direction(p.player_id)
@@ -371,16 +378,16 @@ Net:on("actor_interaction", function(event)
 end)
 
 local function spawn_piece(g, p)
-    local point = piece_point(g, p, 1)
+    local point = piece_point(g, p, p.position)
     p.bot_id = Net.create_bot({
         name="", area_id=BOARD, texture_path=VIRUS_PATH .. p.texture,
         animation_path=VIRUS_PATH .. "overworld.animation",
         x=point.x, y=point.y, z=point.z,
-        direction=Direction.diagonal_from_points(point, piece_point(g, p, 2)),
+        direction=Direction.diagonal_from_points(spaces[p.position],spaces[Chips.wrap(p.position+1)]),
         warp_in=false, solid=false,
     })
     log("P" .. p.seat .. " (" .. p.name .. ") spawned " .. p.texture ..
-        " at space 1 (bot " .. tostring(p.bot_id) .. ")")
+        " at space " .. p.position .. " (bot " .. tostring(p.bot_id) .. ")")
 end
 
 Net:on("player_area_transfer", function(event)
@@ -649,8 +656,8 @@ local function execute_chip(g,p,chip,dir,back)
             local hit=Chips.hit(p,q,info)
             local text="P"..q.seat.." LOST "..hit.lost.."Z"
             if hit.block then text=text.." ("..hit.block..")" end
-            if hit.counter>0 then text=text.." COUNTER "..hit.counter.."Z" end
-            if info.slow and not hit.block and not q.bankrupt then text=text.." SLOWED" end
+            if hit.counter>0 then text=text.."; P"..p.seat.." COUNTERED FOR "..hit.counter.."Z" end
+            if hit.slow then text=text.." SLOWED" end
             if hit.push>0 then queue[#queue+1]={player=q,steps=hit.push} end
             messages[#messages+1]=text.."!"
             Net.shake_player_camera(q.player_id,2,0.25)

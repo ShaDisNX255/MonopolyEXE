@@ -27,9 +27,13 @@ function B.plan(g,p,chip,dir)
     elseif info.range=="sword" or info.range=="longsword" then
         for n=1,info.range=="sword" and 1 or 2 do visit(B.wrap(p.position+n*dir)) end
     elseif info.range=="line" then
-        for n=1,5 do
-            local space=B.wrap(p.position+n*dir)
-            if visit(space) or corner(space) then break end
+        -- Other pieces sharing the shooter's square are the closest targets.
+        if #occupants(g,p,p.position)>0 then visit(p.position)
+        else
+            for n=1,5 do
+                local space=B.wrap(p.position+n*dir)
+                if visit(space) or corner(space) then break end
+            end
         end
     elseif info.range=="row" then
         -- At a corner, direction selects one of its two sides.
@@ -40,7 +44,7 @@ function B.plan(g,p,chip,dir)
         else start=start-(start-1)%5 end
         for n=0,5 do
             local space=B.wrap(start+n)
-            if space~=p.position then visit(space) end
+            if space~=p.position or #occupants(g,p,space)>0 then visit(space) end
         end
     end
     return {path=path,targets=hit,hit_tiles=hit_tiles}
@@ -109,7 +113,7 @@ function B.hit(a,b,info)
     else result.push=info.push or 0 end
     result.lost=B.damage(b,amount)
     if b.bankrupt then result.push=0 end
-    if info.slow and not b.bankrupt then b.roll_modifier="bugfrag" end
+    if info.slow and not b.bankrupt then b.roll_modifier="bugfrag"; result.slow=true end
     return result
 end
 return B

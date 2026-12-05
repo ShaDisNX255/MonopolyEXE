@@ -41,13 +41,16 @@ function M.open(ctx)
         if not info.range then return end
         local plan=B.plan(g,p,chip,row.id)
         P.show(g,p,ctx.spaces,plan)
+        -- Include all marked tiles when choosing the camera midpoint.
         local origin=ctx.spaces[p.position]
-        local last=ctx.spaces[plan.path[#plan.path]]
-        if last then
-            Net.track_with_player_camera(p.player_id)
-            Net.move_player_camera(p.player_id,(origin.x+last.x)/2,
-                (origin.y+last.y)/2,origin.z,0)
+        local minx,maxx,miny,maxy=origin.x,origin.x,origin.y,origin.y
+        for _,space in ipairs(plan.path) do
+            local point=ctx.spaces[space]
+            minx,maxx=math.min(minx,point.x),math.max(maxx,point.x)
+            miny,maxy=math.min(miny,point.y),math.max(maxy,point.y)
         end
+        Net.track_with_player_camera(p.player_id)
+        Net.move_player_camera(p.player_id,(minx+maxx)/2,(miny+maxy)/2,origin.z,0)
     end
     local function confirm(dir)
         if not ctx.valid() then return end

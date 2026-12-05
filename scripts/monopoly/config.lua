@@ -86,4 +86,8 @@ C.mystery_rewards.blue[2].weight=15
 C.mystery_rewards.blue[3].weight=15
 C.mystery_rewards.blue[#C.mystery_rewards.blue+1]={kind="chip",weight=30}
 C.blocked_chip_cash={green=100,blue=250}
+-- Optional local engine test overrides. Leave empty for normal games.
+-- Example: [1]="Cannon", [2]="Barrier"; positions [1]=2,[2]=5.
+C.test_start_chips={}
+C.test_start_positions={}
 return C
