@@ -30,24 +30,30 @@ end
 
 -- THICK uppercase and numeric glyphs are 6x10. Space advances without drawing.
 -- A line ID is independent of the text, so updates reuse the same objects.
-function F.draw(p, line, value, x, y, scale)
-    if not p.font_allocated then return end
+function F.draw(p, line, value, x, y, scale, opts)
+    if not p.font_allocated then return false end
+    opts = opts or {}
     scale = scale or 2
     value = tostring(value):upper()
     p.glyphs = p.glyphs or {}
     local prefix = SPRITE .. "_" .. line .. "_"
     local used = {}
-    attempt("Font draw " .. line, function()
+    return attempt("Font draw " .. line, function()
         for i = 1, #value do
             local char = value:sub(i, i)
             if char:match("[A-Z0-9]") then
                 local id = prefix .. i
                 used[id] = true
                 p.glyphs[id] = true
-                Net.player_draw_sprite(p.player_id, SPRITE, {
-                    id = id, x = x + (i - 1) * 7 * scale, y = y, z = 10,
+                local props = {
+                    id = id, x = x + math.floor((i - 1) * 7 * scale), y = y, z = opts.z or 10,
                     sx = scale, sy = scale, anim_state = "THICK_" .. char,
-                })
+                }
+                if opts.tint then
+                    props.r, props.g, props.b = opts.tint.r, opts.tint.g, opts.tint.b
+                    props.color_mode = opts.tint.color_mode or 0
+                end
+                Net.player_draw_sprite(p.player_id, SPRITE, props)
             end
         end
         for id in pairs(p.glyphs) do
@@ -57,6 +63,18 @@ function F.draw(p, line, value, x, y, scale)
             end
         end
     end)
+end
+
+-- Remove one text line without disturbing other text using the same atlas.
+function F.erase(p, line, disconnected)
+    local prefix = SPRITE .. "_" .. line .. "_"
+    for id in pairs(p.glyphs or {}) do
+        if id:sub(1, #prefix) == prefix then
+            if disconnected or attempt("Font erase " .. id, function()
+                Net.player_erase_sprite(p.player_id, id)
+            end) then p.glyphs[id] = nil end
+        end
+    end
 end
 
 function F.clear(p, disconnected)
@@ -79,7 +97,7 @@ function F.clear(p, disconnected)
             Net.player_dealloc_sprite(p.player_id, SPRITE)
         end)
         if ok then p.font_allocated = false end
-        print("[MonopolyEXE] P" .. p.seat .. " HUD erase calls: " ..
+        print("[MonopolyEXE] " .. (p.seat and ("P" .. p.seat .. " HUD") or "Menu font") .. " erase calls: " ..
             erased .. "/" .. total .. "; atlas deallocation call: " .. tostring(ok))
     end
 end

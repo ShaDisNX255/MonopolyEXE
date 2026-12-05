@@ -1,6 +1,6 @@
 -- Provisional playtest balance; all currency amounts are multiples of 50Z.
 local C = {min_players=1, max_players=4, starting_money=1500, start_reward=250,
-    round_options={10,15,25}}
+    round_options={10,15,25}, use_custom_menus=true}
 -- Properties use space numbers until final names are chosen.
 C.properties = {
     [2]={group=1,price=200,rent=50}, [3]={group=1,price=200,rent=50},

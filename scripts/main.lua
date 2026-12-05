@@ -1,8 +1,9 @@
--- MonopolyEXE Phase 3: multiplayer economy and finite matches.
+-- MonopolyEXE Phase 4A: native custom menus.
 local Direction = require("scripts/libs/direction")
 local Visuals = require("scripts/monopoly/visuals")
 local Config = require("scripts/monopoly/config")
 local Economy = require("scripts/monopoly/economy")
+local Menu = require("scripts/monopoly/menu")
 
 local LOBBY, BOARD = "default", "Table1"
 local MIN_PLAYERS, MAX_PLAYERS = Config.min_players, Config.max_players
@@ -87,6 +88,7 @@ end
 local function finish_menu(id, token)
     if prompts[id] ~= token then return end
     prompts[id] = nil
+    Menu.close(id, not Net.is_player(id))
     if Net.is_player(id) then Net.unlock_player_input(id) end
 end
 local function ask_menu(id, token, text, callback)
@@ -169,6 +171,7 @@ local function finish_game(g, reason, disconnected_id)
     log("Ending match: " .. reason)
     for _, p in ipairs(g.players) do
         local disconnected = p.player_id == disconnected_id or not Net.is_player(p.player_id)
+        Menu.close(p.player_id, disconnected)
         Visuals.clear_hud(p, disconnected)
         if not disconnected then Net.unlock_player_camera(p.player_id) end
     end
@@ -237,6 +240,7 @@ end
 
 Net:on("player_join", function(event)
     Visuals.preload(event.player_id)
+    Menu.preload(event.player_id)
 end)
 
 Net:on("actor_interaction", function(event)
@@ -313,6 +317,26 @@ Net:on("actor_interaction", function(event)
                         end
                     end)
                 end
+                if Config.use_custom_menus then
+                    local rows={}
+                    for _, rounds in ipairs(Config.round_options) do
+                        rows[#rows+1]={id=rounds,text=rounds .. " ROUNDS"}
+                    end
+                    rows[#rows+1]={id="back",text="BACK"}
+                    local opened=Menu.open(id,{
+                        title="GAME LENGTH",rows=rows,
+                        on_cancel=function() finish_menu(id,token) end,
+                        on_confirm=function(rounds)
+                            if prompts[id] ~= token then return end
+                            finish_menu(id,token)
+                            if rounds=="back" or lobby~=l or l.host~=id then return end
+                            if not start_match(l,id,rounds) then
+                                Net.message_player(id,"NOT EVERYONE IS READY OR FREE. TRY AGAIN!",MUG,MUG_ANIM)
+                            end
+                        end,
+                    })
+                    if opened then return end
+                end
                 choose_rounds(1)
             end)
         else
@@ -379,6 +403,7 @@ end)
 
 Net:on("player_disconnect", function(event)
     local id = event.player_id
+    Menu.close(id,true)
     prompts[id], return_pending[id] = nil, nil
     if lobby then leave_lobby(lobby, id) end
     if game and find_player(game, id) then
@@ -523,11 +548,8 @@ local function next_turn(g)
     g.phase = "question"
     log("Round " .. g.round .. "/" .. g.round_limit .. ": P" .. p.seat ..
         " (" .. p.name .. "), space " .. p.position .. ", balance " .. p.money)
-    Async.question_player(p.player_id, "P" .. p.seat .. ", SPACE " .. p.position .. ". ROLL THE DICE? (NO ENDS TEST)",
-        MUG, MUG_ANIM).and_then(function(response)
-        if not is_turn(g, p, "question") then return end
-        if response == nil then finish_game(g, "turn dialogue ended"); return end
-        if response ~= 1 then finish_game(g, "P" .. p.seat .. " ended test"); return end
+    local function roll()
+        if not is_turn(g,p,"question") then return end
         g.roll = math.random(1, 6)
         g.remaining = g.roll
         g.phase = "roll_message"
@@ -539,11 +561,41 @@ local function next_turn(g)
                 g.phase = "moving"
                 start_step(g, p)
             end)
-    end)
+    end
+    local function native_prompt()
+        Async.question_player(p.player_id, "P" .. p.seat .. ", SPACE " .. p.position ..
+            ". ROLL THE DICE? (NO ENDS TEST)", MUG, MUG_ANIM).and_then(function(response)
+            if not is_turn(g,p,"question") then return end
+            if response==nil then finish_game(g,"turn dialogue ended"); return end
+            if response~=1 then finish_game(g,"P" .. p.seat .. " ended test"); return end
+            roll()
+        end)
+    end
+    local function open_turn_menu()
+        if not is_turn(g,p,"question") then return end
+        if not Config.use_custom_menus then native_prompt(); return end
+        local opened=Menu.open(p.player_id,{
+            title="YOUR TURN",font_owner=p,
+            rows={{id="roll",text="ROLL DICE"},{id="end",text="END GAME"}},
+            on_confirm=function(choice)
+                if not is_turn(g,p,"question") then return end
+                if choice=="roll" then roll(); return end
+                g.phase="end_confirm"
+                Async.question_player(p.player_id,"END THIS GAME?",MUG,MUG_ANIM).and_then(function(response)
+                    if not is_turn(g,p,"end_confirm") then return end
+                    if response==nil or response==1 then finish_game(g,"P" .. p.seat .. " ended test")
+                    else g.phase="question"; open_turn_menu() end
+                end)
+            end,
+        })
+        if not opened then native_prompt() end
+    end
+    open_turn_menu()
 end
 
 Net:on("tick", function(event)
     local dt = event.delta_time
+    Menu.tick(dt)
     for id, p in pairs(return_pending) do
         p.return_elapsed = p.return_elapsed + dt
         if p.return_elapsed >= TRANSFER_TIMEOUT then
@@ -596,4 +648,4 @@ Net:on("tick", function(event)
     end
 end)
 
-log("Phase 3 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")
+log("Phase 4A ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")
