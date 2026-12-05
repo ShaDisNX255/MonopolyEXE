@@ -82,7 +82,11 @@ local function draw_rows(s)
 end
 local function draw(s)
     local k=s.scale/PANEL_SCALE
-    if not UI.draw(s,"panel",s.large and LARGE_PANEL or PANEL,{x=s.x,y=s.y,z=Z,sx=s.scale,sy=s.scale}) then return false end
+    -- Give each texture its own sprite and object ID. Never rebind the
+    -- same native sprite ID to a differently sized panel across menus.
+    local panel_key=s.large and "panel_large" or "panel_small"
+    local panel_path=s.large and LARGE_PANEL or PANEL
+    if not UI.draw(s,panel_key,panel_path,{x=s.x,y=s.y,z=Z,sx=s.scale,sy=s.scale}) then return false end
     if not Font.draw(s.font,"menu_title",s.title:sub(1,18),
         s.x+math.floor(34*k),s.y+math.floor(2*k),s.text_scale,{z=Z+1,tint=TITLE}) then
         return false

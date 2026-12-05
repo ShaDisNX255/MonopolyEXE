@@ -319,7 +319,7 @@ local function open_live_lobby(id,token)
     end
     local function confirm_lobby(title,callback)
         token.mode="confirm"
-        local opened=Menu.open(id,{title=title,live=true,
+        local opened=Menu.open(id,{title=title,large=false,live=true,
             rows={{id="no",text="NO"},{id="yes",text="YES"}},
             on_confirm=function(choice)
                 if prompts[id]~=token or not in_area(id,LOBBY) then return end
@@ -350,7 +350,7 @@ local function open_live_lobby(id,token)
             if start_match(l,id,l.round_limit) then return end
             -- Stay in the live view and explain failure without native widgets.
             token.mode="notice"
-            if not Menu.open(id,{title="CANNOT START",live=true,
+            if not Menu.open(id,{title="CANNOT START",large=false,live=true,
                 rows={{id="reason",text="PLAYERS NOT FREE",enabled=false,info=true},
                     {id="back",text="BACK"}},
                 on_confirm=back,on_cancel=back}) then finish_menu(id,token) end
@@ -897,7 +897,7 @@ local function open_player_turn(g,p,extra)
         if not is_turn(g,p,"question") then return end
         if not Config.use_custom_menus then native_prompt(); return end
         local opened=Menu.open(p.player_id,{
-            title=extra and "EXTRA ROLL" or "YOUR TURN",font_owner=p,
+            title=extra and "EXTRA ROLL" or "YOUR TURN",font_owner=p,large=false,
             rows={{id="roll",text="ROLL DICE"},
                 {id="chip",text=p.chip and ("CHIP "..p.chip) or "NO CHIP",
                     enabled=p.chip~=nil and not p.chip_used},

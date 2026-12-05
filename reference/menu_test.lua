@@ -1,11 +1,19 @@
 -- Run manually from the repository root: lua reference/menu_test.lua
 -- Mock the native calls; engine integration still needs real client testing.
 local handlers, sprites, objects = {}, {}, {}
+-- Simulate a client retaining a sprite ID's original texture binding.
+local texture_history={}
 local function key(id,name) return id .. ":" .. name end
 Net = {
     on=function(_,name,fn) handlers[name]=fn end,
     provide_asset_for_player=function() end,
-    player_alloc_sprite=function(id,name) sprites[key(id,name)]=true end,
+    player_alloc_sprite=function(id,name,props)
+        local k=key(id,name)
+        assert(not texture_history[k] or texture_history[k]==props.texture_path,
+            "native sprite ID rebound to a different texture: "..k)
+        texture_history[k]=props.texture_path
+        sprites[k]=true
+    end,
     player_draw_sprite=function(id,name,props)
         assert(sprites[key(id,name)],"draw without allocation")
         objects[key(id,props.id)]=name
@@ -121,3 +129,25 @@ Menu.close("live",false)
 eq(next(objects),nil)
 eq(next(sprites),nil)
 print("Live menu mock tests passed")
+
+-- Switching between lobby and compact confirmation/turn menus for the
+-- SAME player must never bind a new texture to an old panel sprite ID.
+local function verify_panel(large)
+    assert(Menu.open("switch",{title="TEST",large=large,
+        rows={{id="exit",text="EXIT"}}}))
+    local expected="monopoly_menu_panel_"..(large and "large" or "small")
+    local other="monopoly_menu_panel_"..(large and "small" or "large")
+    eq(objects["switch:"..expected.."_obj"],expected)
+    eq(objects["switch:"..other.."_obj"],nil)
+    eq(texture_history["switch:"..expected],
+        large and "/server/assets/ui/menu1.png" or "/server/assets/ui/menu2.png")
+end
+verify_panel(true)
+verify_panel(false)
+verify_panel(true)
+Menu.close("switch",false)
+verify_panel(false)
+Menu.close("switch",false)
+eq(next(objects),nil)
+eq(next(sprites),nil)
+print("Panel texture switch mock tests passed")

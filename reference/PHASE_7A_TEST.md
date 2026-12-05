@@ -38,3 +38,15 @@ Config.use_custom_menus=false retains old native lobby behavior.
 - No idle redraw or spinner spam; names/status fit; cursor skips info rows.
 - Game returns normally; play another game; previous chip/trade menus unchanged.
 - Standalone lua reference/menu_test.lua and reference/lobby_view_test.lua.
+
+## Panel switching correction
+
+Engine feedback: compact menus (including YOUR TURN and cancel lobby) can
+display the tall background after the lobby. Both PNGs are distinct and
+layout selection was already correct, but both used the same native sprite
+and object ID with different texture paths. Use panel_large and panel_small
+IDs instead, without changing existing layout dimensions. This avoids
+cross-texture ID reuse; the precise client caching behavior is not yet
+confirmed. Retest large lobby -> short cancel/leave confirmation -> large
+lobby -> short YOUR TURN, as well as property and chip menus. Both panels
+must be erased/deallocated when closed. No lobby or gameplay rule changes.
