@@ -59,7 +59,12 @@ Use config.lua to lower durations temporarily, then restore normal defaults.
   results remain limited to 1–3; its rolling animation uses the same
   original rotating artwork. Normal dice retain original colors.
   Optional dice_roll_sfx and dice_stop_sfx paths are preloaded and played
-  once at the corresponding transitions. No audio assigned yet.
+  once at the corresponding transitions. Use the supplied dice audio pack
+  extracted at the repository root: Dice_roll_short.ogg is trimmed to
+  1.08s with a short end fade; Dice_hit.ogg is the original hit sound.
+  The documented Net.stop_song_for_player stops music, not a sound effect.
+  Keep the spin duration aligned with the rolling clip. Test timing on all
+  clients, including FullCust and automatic rolls.
   Dice RNG and modifiers are unchanged, no extra confirm press, no decision
   time consumed. The old dice result acknowledgment menu is removed.
 - Test normal/auto/FullEnergy/FullCust/HPMemory/BugFrag rolls, observer

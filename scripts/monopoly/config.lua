@@ -102,7 +102,8 @@ C.notice_seconds=8
 -- ROLL_ANIMATION has 18 frames at 0.06s each.
 C.dice_spin_seconds=1.08
 C.dice_hold_seconds=0.9
--- Optional exact asset paths once dice sound effects are chosen.
-C.dice_roll_sfx=nil
-C.dice_stop_sfx=nil
+-- Rolling audio is cut to the 1.08s spin duration; the documented
+-- sound-effect API has no corresponding stop operation.
+C.dice_roll_sfx="/server/assets/sfx/Dice_roll_short.ogg"
+C.dice_stop_sfx="/server/assets/sfx/Dice_hit.ogg"
 return C
