@@ -34,3 +34,10 @@ game input. Custom menu callbacks are invalidated on cleanup/disconnect.
 Native sprite API calls can succeed even if client assets are missing, so
 automatic fallback only covers server-side errors, not missing client visuals.
 Native engine verification is still required.
+
+## Optional standalone mock test
+
+From the repository root, run `lua reference/menu_test.lua` with Lua 5.3+
+installed. It checks pressed-only input, arming, disabled rows, scrolling,
+selection delay, cancellation, stale callback invalidation and HUD isolation.
+This mock does not verify actual client drawing or input delivery.

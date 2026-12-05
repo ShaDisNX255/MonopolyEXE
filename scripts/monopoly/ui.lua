@@ -23,6 +23,7 @@ function U.draw(s, key, path, props)
     end
     if not rec.allocated then return false end
     props.id = rec.object
+    props.ox, props.oy = props.ox or 0, props.oy or 0
     return attempt("UI draw", function() Net.player_draw_sprite(s.player_id, sprite, props) end)
 end
 function U.clear(s, disconnected)
