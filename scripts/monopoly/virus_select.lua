@@ -5,6 +5,7 @@ local C=require("scripts/monopoly/config")
 local Font=require("scripts/monopoly/font")
 local UI=require("scripts/monopoly/ui")
 local I=require("scripts/libs/enums")
+local Sfx=require("scripts/monopoly/ui_sfx")
 local S={}
 local active
 local PANEL="/server/assets/ui/menu3.png"
@@ -156,6 +157,7 @@ Net:on("virtual_input",function(event)
     for _,input in ipairs(event.events or {}) do
         if input.state==I.InputState.PRESSED then
             local name=input.name
+            local old_family,old_variant=s.family,s.variant
             if name==E.MOVE_LEFT or name==E.UI_LEFT or name==E.MOVE_RIGHT or name==E.UI_RIGHT then
                 local d=(name==E.MOVE_LEFT or name==E.UI_LEFT) and -1 or 1
                 s.family=(s.family-1+d)%#R.families+1
@@ -164,10 +166,16 @@ Net:on("virtual_input",function(event)
                 local d=(name==E.MOVE_UP or name==E.UI_UP) and -1 or 1
                 s.variant=(s.variant-1+d)%#R.families[s.family].variants+1
             elseif name==E.CONFIRM then
-                if R.claim(g,p,R.get(s.family,s.variant)) then refresh(g) end
+                if R.claim(g,p,R.get(s.family,s.variant)) then
+                    Sfx.play(p.player_id,"choose")
+                    refresh(g)
+                end
                 return
             else return end
-            if not draw(g,p) then g.selection_error=true end
+            if old_family~=s.family or old_variant~=s.variant then
+                Sfx.play(p.player_id,"select")
+                if not draw(g,p) then g.selection_error=true end
+            end
             return
         end
     end

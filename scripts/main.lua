@@ -12,6 +12,7 @@ local ChipMenu = require("scripts/monopoly/chip_menu")
 local LobbyView = require("scripts/monopoly/lobby_view")
 local VirusSelect = require("scripts/monopoly/virus_select")
 local Dialog = require("scripts/monopoly/timed_dialog")
+local Dice = require("scripts/monopoly/dice_view")
 
 local LOBBY, BOARD = "default", "Table1"
 local MIN_PLAYERS, MAX_PLAYERS = Config.min_players, Config.max_players
@@ -174,6 +175,7 @@ local function finish_game(g, reason, disconnected_id)
     log("Ending match: " .. reason)
     Preview.clear(g)
     VirusSelect.close_all(g,disconnected_id)
+    Dice.clear(g,disconnected_id)
     Dialog.clear(g,disconnected_id)
     Dialog.stop_turn(g)
     for _, p in ipairs(g.players) do
@@ -275,6 +277,7 @@ Net:on("player_join", function(event)
     Visuals.preload(event.player_id)
     Menu.preload(event.player_id)
     VirusSelect.preload(event.player_id)
+    Dice.preload(event.player_id)
     Net.provide_asset_for_player(event.player_id, MYSTERY_SFX)
 end)
 
@@ -729,7 +732,7 @@ local function resolve_landing(g, p)
                 info.price .. "Z; balance " .. p.money .. "; full set " .. tostring(full_set))
             landing_message(g, p, full_set and
                 "COLOR SET COMPLETE! BASE RENT DOUBLED!" or (info.name .. " PURCHASED!"))
-        end)
+        end,1) -- Highlight YES; deadline and Cancel still decline.
     end
 end
 
@@ -852,33 +855,36 @@ local function open_player_turn(g,p,extra)
         g.roll,modifier,die=Mystery.roll(p)
         Visuals.show_modifier(p)
         local function move_after_roll()
+            if game~=g or g.active~=p then return end
             g.remaining=g.roll
-            g.phase="roll_message"
             log("P"..p.seat.." rolled "..g.roll.." from space "..p.position..
                 " (die "..die..", modifier "..tostring(modifier)..")")
-            local message="YOU ROLLED A "..g.roll.."!"
-            if modifier=="hpmemory" then message="YOU ROLLED A "..die.."! HPMEMORY ADDS 2! TOTAL "..g.roll.."!"
-            elseif modifier=="bugfrag" then message="BUGFRAG LIMITS YOUR DICE! YOU ROLLED A "..g.roll.."!" end
-            Dialog.notice(g,p,"DICE ROLL",message,function()
-                if not is_turn(g,p,"roll_message") then return end
-                g.phase="moving"
-                start_step(g,p)
+            g.phase="moving"
+            start_step(g,p)
+        end
+        local function animate(reroll,after)
+            g.phase="dice_animation"
+            Dice.start(g,p,die,modifier,g.roll,reroll,function()
+                if not is_turn(g,p,"dice_animation") then return end
+                after()
             end)
         end
-        if Chips.can_use(p,"FullCust") then
-            g.phase="fullcust"
-            Dialog.ask(g,p,"FULLCUST","ROLLED "..g.roll.."! USE FULLCUST TO REROLL?",
-                Config.confirm_seconds,function(response)
-                if not is_turn(g,p,"fullcust") then return end
-                if response==1 and Chips.consume(p,"FullCust") then
-                    -- The original roll modifier applies to the replacement roll.
-                    p.roll_modifier=modifier
-                    g.roll,modifier,die=Mystery.roll(p)
-                    Visuals.show_modifier(p); Visuals.show_chip(p)
-                end
-                move_after_roll()
-            end)
-        else move_after_roll() end
+        animate(false,function()
+            if Chips.can_use(p,"FullCust") then
+                g.phase="fullcust"
+                Dialog.ask(g,p,"FULLCUST","ROLLED "..g.roll.."! USE FULLCUST TO REROLL?",
+                    Config.confirm_seconds,function(response)
+                    if not is_turn(g,p,"fullcust") then return end
+                    if response==1 and Chips.consume(p,"FullCust") then
+                        -- The original roll modifier applies to the replacement roll.
+                        p.roll_modifier=modifier
+                        g.roll,modifier,die=Mystery.roll(p)
+                        Visuals.show_modifier(p); Visuals.show_chip(p)
+                        animate(true,move_after_roll)
+                    else move_after_roll() end
+                end)
+            else move_after_roll() end
+        end)
     end
     local epoch=g.decision_epoch or 0
     local function valid_decision()
@@ -993,6 +999,8 @@ Net:on("tick", function(event)
             Visuals.begin(g)
             next_turn(g)
         end
+    elseif g.phase == "dice_animation" then
+        Dice.tick(g,dt)
     elseif g.phase == "moving" or g.phase == "chip_push" then
         local forced=g.phase=="chip_push"
         local p = forced and g.push_target or g.active

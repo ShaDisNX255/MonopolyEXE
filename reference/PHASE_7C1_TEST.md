@@ -45,3 +45,17 @@ Use config.lua to lower durations temporarily, then restore normal defaults.
 5. HUD timing/colors/no spinner, no timer reset from submenu or chip action,
    regular movement unaffected, no stale menus on disconnect or replay.
 6. Standalone lua reference/timed_dialog_test.lua.
+
+## UI feedback and dice presentation
+- Copy WCity's exact card_select, card_choose and card_cancel sounds. Play
+  only for actual player navigation, confirm/back (no automatic refresh
+  noise). Virus browsing/confirmation also uses the shared sounds.
+- BUY PROPERTY initially highlights YES. Cancel and timeout still decline.
+- Roll Dice starts a synchronized HUD die animation for everyone: 1.2s spin,
+  0.9s result hold, then movement (or FullCust decision). A reroll animates
+  a second time; HPMemory shows base face plus 2, BugFrag uses faces 1–3.
+  Dice RNG and modifiers are unchanged, no extra confirm press, no decision
+  time consumed. The old dice result acknowledgment menu is removed.
+- Test normal/auto/FullEnergy/FullCust/HPMemory/BugFrag rolls, observer
+  view, disconnect mid-animation, no duplicate movement or stale sprites.
+  All timing remains server-tick based.

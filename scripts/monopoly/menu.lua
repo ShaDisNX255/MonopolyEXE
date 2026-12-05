@@ -3,6 +3,7 @@
 local UI = require("scripts/monopoly/ui")
 local Font = require("scripts/monopoly/font")
 local Enums = require("scripts/libs/enums")
+local Sfx = require("scripts/monopoly/ui_sfx")
 local M = {}
 local active = {}
 local PANEL = "/server/assets/ui/menu2.png"
@@ -25,6 +26,7 @@ function M.preload(id)
     UI.preload(id, PANEL)
     UI.preload(id, LARGE_PANEL)
     UI.preload(id, CURSOR)
+    Sfx.preload(id)
 end
 
 -- Normal menus remain centered. A property preview uses a smaller right
@@ -115,7 +117,12 @@ end
 function M.open(id, spec)
     M.close(id,false)
     local index
-    for i,row in ipairs(spec.rows or {}) do if enabled(row) then index=i; break end end
+    for i,row in ipairs(spec.rows or {}) do
+        if enabled(row) then
+            index=index or i
+            if spec.initial_id~=nil and row.id==spec.initial_id then index=i; break end
+        end
+    end
     if not index then return false end
     local visible=spec.large and 8 or 4
     local s={player_id=id,title=spec.title or "MENU",rows=spec.rows,index=index,
@@ -173,6 +180,7 @@ local function move(s,dir)
         if enabled(s.rows[s.index]) then break end
     end
     if old==s.index then return end
+    Sfx.play(s.player_id,"select")
     if s.index<s.top then s.top=s.index
     elseif s.index>=s.top+s.visible then s.top=s.index-s.visible+1 end
     if s.top~=old_top then draw_rows(s) end
@@ -188,6 +196,8 @@ local function select_row(s,cancel)
     local row=s.rows[s.index]
     -- Inspection rows remain navigable but Confirm must not close the menu.
     if not cancel and (not enabled(row) or row.inspect_only) then return end
+    local back=cancel or row.id=="back" or row.id=="exit" or row.id=="decline"
+    Sfx.play(s.player_id,back and "cancel" or "choose")
     -- Live menus have synchronous callbacks only: selection does not tear
     -- down/reallocate the panel. Keep native dialogue callers on old path.
     if s.live then
@@ -232,9 +242,11 @@ Net:on("virtual_input",function(event)
             if input.name==I.MOVE_UP or input.name==I.UI_UP then move(s,-1); return
             elseif input.name==I.MOVE_DOWN or input.name==I.UI_DOWN then move(s,1); return
             elseif s.on_horizontal and (input.name==I.MOVE_LEFT or input.name==I.UI_LEFT) then
-                s.on_horizontal(-1); return
+                if s.on_horizontal(-1) then Sfx.play(s.player_id,"select") end
+                return
             elseif s.on_horizontal and (input.name==I.MOVE_RIGHT or input.name==I.UI_RIGHT) then
-                s.on_horizontal(1); return
+                if s.on_horizontal(1) then Sfx.play(s.player_id,"select") end
+                return
             elseif input.name==I.CONFIRM then select_row(s,false); return
             elseif input.name==I.CANCEL then select_row(s,true); return end
         end

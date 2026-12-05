@@ -187,7 +187,8 @@ local function cash(ctx,b,t,sign)
             local next_amount=math.max(50,math.min(max,amount+direction*50))
             if next_amount==amount then return end
             amount=next_amount
-            if not Menu.set_rows(ctx.p.player_id,rows()) then ctx.back() end
+            if not Menu.set_rows(ctx.p.player_id,rows()) then ctx.back(); return false end
+            return true
         end,
         on_confirm=function(choice)
             if not ctx.valid() then return end

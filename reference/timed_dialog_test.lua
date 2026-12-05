@@ -54,3 +54,10 @@ local late=active.p.on_confirm
 D.clear(g)
 late(1)
 print("Timed dialogue tests passed")
+
+local bought
+D.ask(g,p,"BUY","BUY ACDC 1 FOR 200Z",15,function(choice) bought=choice end,1)
+assert(active.p.initial_id==1)
+assert(D.tick(g,15))
+assert(bought==0) -- highlight YES does NOT auto-purchase.
+print("Purchase initial selection timeout test passed")

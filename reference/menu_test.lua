@@ -1,12 +1,14 @@
 -- Run manually from the repository root: lua reference/menu_test.lua
 -- Mock the native calls; engine integration still needs real client testing.
 local handlers, sprites, objects = {}, {}, {}
+local sounds={}
 -- Simulate a client retaining a sprite ID's original texture binding.
 local texture_history={}
 local function key(id,name) return id .. ":" .. name end
 Net = {
     on=function(_,name,fn) handlers[name]=fn end,
     provide_asset_for_player=function() end,
+    play_sound_for_player=function(id,path) sounds[#sounds+1]={id=id,path=path} end,
     player_alloc_sprite=function(id,name,props)
         local k=key(id,name)
         assert(not texture_history[k] or texture_history[k]==props.texture_path,
@@ -197,3 +199,29 @@ eq(horizontal_calls,6)
 eq(next(objects),nil)
 eq(next(sprites),nil)
 print("Horizontal amount selector mock tests passed")
+
+-- Initial selection is independent from the timeout default.
+local answer
+assert(Menu.open("purchase",{title="BUY",initial_id=1,rows={
+    {id=0,text="NO"},{id=1,text="YES"}},
+    on_confirm=function(id) answer=id end}))
+Menu.tick(.3)
+local before=#sounds
+press("purchase","Confirm")
+Menu.tick(.2)
+eq(answer,1)
+eq(#sounds,before+1)
+eq(sounds[#sounds].path,"/server/assets/sfx/card_choose.ogg")
+assert(Menu.open("sounds",{title="TEST",rows={{id="one",text="ONE"},{id="back",text="BACK"}},
+    on_confirm=function() end,on_cancel=function() end}))
+Menu.tick(.3)
+before=#sounds
+press("sounds","Move Down")
+eq(#sounds,before+1)
+eq(sounds[#sounds].path,"/server/assets/sfx/card_select.ogg")
+press("sounds","Confirm")
+Menu.tick(.2)
+eq(sounds[#sounds].path,"/server/assets/sfx/card_cancel.ogg")
+eq(next(objects),nil)
+eq(next(sprites),nil)
+print("Initial selection and UI sound mock tests passed")

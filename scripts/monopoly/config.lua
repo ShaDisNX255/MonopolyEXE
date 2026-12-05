@@ -98,4 +98,7 @@ C.purchase_seconds=15
 C.trade_seconds=20
 C.confirm_seconds=15
 C.notice_seconds=8
+-- Cosmetic only: neither animation duration affects the actual dice RNG.
+C.dice_spin_seconds=1.2
+C.dice_hold_seconds=0.9
 return C

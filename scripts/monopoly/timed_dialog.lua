@@ -56,12 +56,12 @@ local function info_rows(lines,first,last)
     end
     return rows
 end
-function D.ask(g,p,title,text,seconds,callback)
+function D.ask(g,p,title,text,seconds,callback,initial_id)
     local lines=wrap(text)
     local rows=info_rows(lines,1,#lines)
     rows[#rows+1]={id=0,text="NO"}
     rows[#rows+1]={id=1,text="YES"}
-    return D.open(g,p,{title=title,rows=rows,large=#rows>4},seconds,0,callback)
+    return D.open(g,p,{title=title,rows=rows,large=#rows>4,initial_id=initial_id},seconds,0,callback)
 end
 function D.notice(g,p,title,text,callback)
     local lines=wrap(text)
