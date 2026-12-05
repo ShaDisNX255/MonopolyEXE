@@ -10,4 +10,7 @@ C.properties = {
     [17]={group=5,price=600,rent=200}, [18]={group=5,price=600,rent=200},
     [19]={group=6,price=700,rent=250}, [20]={group=6,price=700,rent=250},
 }
+-- Each upgrade costs half the purchase price, at either level.
+-- Developed rent is retained even if a trade breaks the original set.
+C.development = {cost_fraction=0.5, rent_multiplier={3,4}}
 return C

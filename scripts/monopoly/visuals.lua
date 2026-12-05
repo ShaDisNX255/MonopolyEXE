@@ -2,6 +2,10 @@
 local Font = require("scripts/monopoly/font")
 local V = {}
 local BOARD = "Table1"
+local Direction = require("scripts/libs/direction")
+local DEV_IDS = {[2]=43,[3]=44,[5]=45,[7]=46,[9]=48,[10]=49,
+    [13]=50,[14]=51,[17]=52,[18]=53,[19]=54,[20]=55}
+local DEV_ASSETS = {"prog","normal-navi-bn4_green"}
 local COLORS = {1, 4, 8, 10}
 local MD_IDS = {34, 35, 36, 37}
 local GREEN, BLUE = 28, 20
@@ -16,7 +20,8 @@ V.preload = Font.preload
 V.clear_hud = Font.clear
 
 function V.update_money(p)
-    Font.draw(p, "money", "P" .. p.seat .. " " .. p.money .. "Z", 8, 40, 2)
+    Font.draw(p,"seat","P" .. p.seat,8,42,2)
+    Font.draw(p,"money",p.money .. "Z",50,40,2,{style="GRADIENT_GREEN"})
 end
 
 function V.show_turn(g, active)
@@ -78,7 +83,35 @@ function V.claim(g, p, point, space)
     end)
 end
 
+-- One visual bot per developed space. Ownership changes do not change its level.
+function V.develop(g,space,point,level)
+    g.dev_bots=g.dev_bots or {}
+    local asset=DEV_ASSETS[level]
+    local marker=Net.get_object_by_id(BOARD,DEV_IDS[space])
+    if not marker or not asset then return false end
+    local old=g.dev_bots[space]
+    local id
+    if not attempt("Development spawn",function()
+        id=assert(Net.create_bot({name="",area_id=BOARD,warp_in=false,solid=false,
+            texture_path="/server/assets/"..asset..".png",
+            animation_path="/server/assets/"..asset..".animation",
+            x=marker.x,y=marker.y,z=marker.z,
+            direction=Direction.diagonal_from_points(marker,point)}))
+    end) then return false end
+    if old and Net.is_bot(old) then Net.remove_bot(old,false) end
+    g.dev_bots[space]=id
+    return true
+end
+function V.development_mug(g,space)
+    local level=g.levels[space] or 0
+    if level>0 then return "/server/assets/"..DEV_ASSETS[level].."_mug.png",
+        "/server/assets/mug.animation" end
+end
 function V.restore_board(g)
+    for _,id in pairs(g.dev_bots or {}) do
+        if Net.is_bot(id) then Net.remove_bot(id,false) end
+    end
+    g.dev_bots={}
     for _, entry in pairs(g.original_tiles or {}) do
         attempt("Restore tile", function()
             local t = entry.tile

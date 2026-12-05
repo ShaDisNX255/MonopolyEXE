@@ -11,6 +11,7 @@ for _, members in pairs(groups) do assert(#members == 2) end
 
 function E.begin(g)
     g.owners, g.round, g.completed_turns = {}, 1, 0
+    g.levels = {}
     for _, p in ipairs(g.players) do p.money, p.bankrupt = C.starting_money, false end
 end
 function E.pass_start(p)
@@ -33,7 +34,50 @@ end
 function E.rent(g,space)
     local info, owner = C.properties[space], g.owners[space]
     if not info or not owner then return 0 end
-    return info.rent * (E.has_set(g,owner,info.group) and 2 or 1)
+    local level = g.levels[space] or 0
+    return info.rent * (C.development.rent_multiplier[level] or
+        (E.has_set(g,owner,info.group) and 2 or 1))
+end
+function E.upgrade_cost(space)
+    return math.ceil(C.properties[space].price * C.development.cost_fraction / 50) * 50
+end
+function E.can_develop(g,p,space)
+    local info = C.properties[space]
+    return info and not p.bankrupt and g.owners[space]==p and
+        E.has_set(g,p,info.group) and (g.levels[space] or 0)<2 and
+        p.money>=E.upgrade_cost(space)
+end
+function E.develop(g,p,space)
+    if not E.can_develop(g,p,space) then return false end
+    p.money=p.money-E.upgrade_cost(space)
+    g.levels[space]=(g.levels[space] or 0)+1
+    return true
+end
+-- Positive money is paid by proposer; negative money by recipient.
+-- Each side offers at most one property. At least one property changes hands.
+function E.valid_trade(g,a,b,t)
+    if a==b or a.bankrupt or b.bankrupt then return false end
+    local found_a,found_b=false,false
+    for _,p in ipairs(g.players) do
+        if p==a then found_a=true elseif p==b then found_b=true end
+    end
+    if not found_a or not found_b then return false end
+    local give,want,money=t.give,t.want,t.money
+    if type(money)~="number" or money~=money or math.abs(money)==math.huge or money%50~=0 then return false end
+    if not give and not want then return false end
+    if give and (not C.properties[give] or g.owners[give]~=a) then return false end
+    if want and (not C.properties[want] or g.owners[want]~=b) then return false end
+    if give and not want and money>=0 then return false end
+    if want and not give and money<=0 then return false end
+    return a.money>=math.max(0,money) and b.money>=math.max(0,-money)
+end
+function E.trade(g,a,b,t)
+    if not E.valid_trade(g,a,b,t) then return false end
+    a.money=a.money-t.money
+    b.money=b.money+t.money
+    if t.give then g.owners[t.give]=b end
+    if t.want then g.owners[t.want]=a end
+    return true
 end
 function E.pay_rent(g,p,space)
     local owner = g.owners[space]
@@ -48,7 +92,10 @@ end
 function E.net_worth(g,p)
     local worth = p.money
     for space, owner in pairs(g.owners) do
-        if owner == p then worth = worth + C.properties[space].price end
+        if owner == p then
+            worth = worth + C.properties[space].price +
+                (g.levels[space] or 0)*E.upgrade_cost(space)
+        end
     end
     return worth
 end

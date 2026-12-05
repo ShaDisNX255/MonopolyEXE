@@ -45,9 +45,12 @@ function F.draw(p, line, value, x, y, scale, opts)
                 local id = prefix .. i
                 used[id] = true
                 p.glyphs[id] = true
+                local style = opts.style=="GRADIENT_GREEN" and char:match("%d") and
+                    "GRADIENT_GREEN_" or "THICK_"
+                local advance = opts.style=="GRADIENT_GREEN" and 8 or 7
                 local props = {
-                    id = id, x = x + math.floor((i - 1) * 7 * scale), y = y, z = opts.z or 10,
-                    sx = scale, sy = scale, anim_state = "THICK_" .. char,
+                    id = id, x = x + math.floor((i - 1) * advance * scale), y = y, z = opts.z or 10,
+                    sx = scale, sy = scale, anim_state = style .. char,
                 }
                 if opts.tint then
                     props.r, props.g, props.b = opts.tint.r, opts.tint.g, opts.tint.b
