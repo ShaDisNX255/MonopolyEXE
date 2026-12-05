@@ -1,0 +1,6 @@
+# Local server runtime files
+/log.txt
+/log.txt.*
+/server.pid
+/.server.lock
+/nohup.out
