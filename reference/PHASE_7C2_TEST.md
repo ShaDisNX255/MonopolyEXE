@@ -2,11 +2,11 @@
 
 ## Changes
 - Minimum 2 players. Test overrides remain empty; temporarily set min_players=1 only for local solo tests.
-- Rules Navi uses Bot Spawn2 when present, otherwise an adjacent walkable tile. Topics cover the actual game mechanics. No default.tmx changes in this branch.
+- Rules Navi uses Bot Spawn2 when present, otherwise an adjacent walkable tile. If neither is available, the live host menu offers HOW TO PLAY. Topics cover the actual game mechanics. No default.tmx changes in this branch.
 - Disconnect pauses the match and closes all match menus. A private stable secret identifies the same seat on a new session id; it is never logged, transmitted to other players, or persisted. Rejoin must finish transferring to the holding point within 60 server-tick seconds. Each absent player has their own deadline. Timed UI, selection, movement, dice result, money, ownership, chip use and shields remain in memory. No restart persistence.
 - On reconnect, restore HUD, camera, selection/dice view and pending menus; any queued confirmation must be entered again. Cosmetic rolling animation may restart, but RNG is not repeated. Turn/purchase/trade timers are frozen while waiting.
 - On expiry or deliberate Forfeit Game, the player is disqualified, their owned properties/developments return to the bank, and their virus piece is removed. Seat colors and original turn order are retained. If only one player remains, they win. If a partner/target forfeits during pre-roll choices, cancel those choices and retain the remaining turn time. Committed chip damage stays applied; surviving forced movements finish, removed targets are skipped.
-- Disconnect after results begin still ends the result display; the match has already been decided.
+- Disconnect or leave after results begin retires only that player's acknowledgement. Other participants can continue reading their standings. No reconnect grace is needed for an already decided match.
 - Dice sounds remain disabled.
 
 ## Engine checks
@@ -18,3 +18,6 @@
 6. Let recipient time out from the match while reviewing trade, ensure no trade occurs. Reconnect after grace expired: cannot reclaim removed seat.
 7. Two-player timeout and voluntary forfeit: remaining player wins; all pieces/menus/tiles clear and next match works. All disconnect: no game reserved forever.
 8. Run lua reference/recovery_test.lua and existing regression tests. Mock coverage is not an ONB integration test.
+
+9. Disconnect or leave while reading results; others continue viewing standings.
+10. Additional mock coverage: menu suspend/resume under a different ID and stale Confirm; dice suspend/resume retaining the selected result; solo lobby disabled.

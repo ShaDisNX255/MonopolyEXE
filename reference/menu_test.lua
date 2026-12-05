@@ -225,3 +225,32 @@ eq(sounds[#sounds].path,"/server/assets/sfx/card_cancel.ogg")
 eq(next(objects),nil)
 eq(next(sprites),nil)
 print("Initial selection and UI sound mock tests passed")
+
+-- Disconnect after Confirm was pressed but before its delayed callback:
+-- restore the cursor under the new session ID, never execute the old press.
+local resumed=0
+local reconnect_owner={player_id="old",seat=1}
+assert(Menu.open("old",{title="BUY",font_owner=reconnect_owner,initial_id=1,
+    rows={{id=0,text="NO"},{id=1,text="YES"}},
+    on_confirm=function(choice) assert(choice==1); resumed=resumed+1 end}))
+Menu.tick(.3)
+press("old","Confirm")
+local saved=assert(Menu.suspend("old",true))
+Font.clear(reconnect_owner,true)
+Menu.tick(1)
+assert(resumed==0)
+-- Simulate the engine removing the old client's native sprite resources.
+for k in pairs(objects) do if k:sub(1,4)=="old:" then objects[k]=nil end end
+for k in pairs(sprites) do if k:sub(1,4)=="old:" then sprites[k]=nil end end
+reconnect_owner.player_id="new"
+assert(Menu.resume("new",saved))
+Menu.tick(.3)
+press("old","Confirm")
+Menu.tick(.2)
+assert(resumed==0)
+press("new","Confirm")
+Menu.tick(.2)
+assert(resumed==1)
+Font.clear(reconnect_owner,false)
+assert(next(objects)==nil and next(sprites)==nil)
+print("Menu suspend and new session mock test passed")

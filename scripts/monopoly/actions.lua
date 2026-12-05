@@ -136,10 +136,12 @@ local function offer(ctx,b,t)
         restore_preview(ctx)
         local review={p=b,spaces=ctx.spaces,track_bot_id=a.bot_id,valid=ctx.valid}
         local decided=false
+        g.trade_wait={a=a,b=b}
         Visuals.show_trade_wait(a,b)
         local function resolve(accepted)
             if decided or not ctx.valid() then return end
             decided=true
+            g.trade_wait=nil
             restore_preview(review)
             Visuals.show_turn(g,a)
             if not accepted then notice(ctx,"TRADE DECLINED!"); return end

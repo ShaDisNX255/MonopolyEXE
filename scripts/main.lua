@@ -341,10 +341,13 @@ end)
 
 -- WCity tournament-style live lobby: roster + actions, with no chained
 -- question_player dialogs. The original lobby remains a config fallback.
+local open_rules
 local function lobby_rows(id)
-    return LobbyView.rows(lobby,id,MIN_PLAYERS,MAX_PLAYERS,
+    local rows=LobbyView.rows(lobby,id,MIN_PLAYERS,MAX_PLAYERS,
         lobby and lobby.round_limit or Config.round_options[2] or Config.round_options[1],
         game~=nil or next(return_pending)~=nil)
+    if not rules_id then table.insert(rows,#rows,{id="rules",text="HOW TO PLAY"}) end
+    return rows
 end
 local function refresh_lobby_views()
     local viewers={}
@@ -392,6 +395,7 @@ local function open_live_lobby(id,token)
     local function choose(choice)
         if prompts[id]~=token or not in_area(id,LOBBY) then return end
         if choice=="exit" then finish_menu(id,token); return end
+        if choice=="rules" then open_rules(id,token); return end
         if game or next(return_pending) then refresh_lobby_views(); return end
         local l=lobby
         local member=l and find_player(l,id)
@@ -433,7 +437,7 @@ local function open_live_lobby(id,token)
     end
 end
 
-local function open_rules(id,token)
+open_rules=function(id,token)
     if prompts[id]~=token or not in_area(id,LOBBY) then finish_menu(id,token); return end
     token.live=true
     token.mode="rules"
@@ -620,6 +624,7 @@ Net:on("player_area_transfer", function(event)
     if not p then return end
     if p.rejoining then
         if area~=BOARD then return end
+        if p.forfeit_pending then try_resume(g); return end
         p.offline,p.rejoining,p.reconnect_left=nil,nil,nil
         p.arrived=true
         Net.lock_player_input(id)
@@ -636,7 +641,13 @@ Net:on("player_area_transfer", function(event)
         g.phase,g.elapsed="selecting",0
         if not VirusSelect.start(g) then finish_game(g,"virus selection could not open") end
     elseif area ~= BOARD and g.phase ~= "transferring" then
-        if g.phase=="results" then finish_game(g,"player left results")
+        if g.phase=="results" then
+            p.result_left=true
+            Menu.close(id,false)
+            Visuals.clear_hud(p,false)
+            Net.unlock_player_camera(id)
+            Net.unlock_player_input(id)
+            if g.result_done then g.result_done(p) end
         else forfeit_player(g,p) end
     end
 end)
@@ -648,7 +659,13 @@ Net:on("player_disconnect", function(event)
     local g=game
     local p=g and find_player(g,id)
     if not p then Menu.close(id,true); return end
-    if g.phase=="results" then finish_game(g,"player disconnected during results",id); return end
+    if g.phase=="results" then
+        p.offline=true
+        Menu.close(id,true)
+        Font.clear(p,true)
+        if g.result_done then g.result_done(p,id) end
+        return
+    end
     if p.forfeit_pending then Menu.close(id,true); p.rejoining=nil; Font.clear(p,true); return end
     if not p.offline then p.reconnect_left=Config.reconnect_seconds end
     p.offline=true
@@ -693,15 +710,19 @@ show_results=function(g, reason)
         log(text)
     end
     g.results_remaining = #g.players
+    local acknowledged={}
+    g.result_done=function(p,disconnected_id)
+        if game~=g or g.phase~="results" or acknowledged[p] then return end
+        acknowledged[p]=true
+        Dialog.drop_player(g,p)
+        g.results_remaining=g.results_remaining-1
+        if g.results_remaining==0 then finish_game(g,reason,disconnected_id) end
+    end
     Visuals.show_results(g)
     local function send(p, index)
-        if game ~= g or g.phase ~= "results" then return end
-        if not in_area(p.player_id, BOARD) then
-            finish_game(g, "player unavailable during results"); return
-        end
-        if index > #messages then
-            g.results_remaining = g.results_remaining - 1
-            if g.results_remaining == 0 then finish_game(g, reason) end
+        if game ~= g or g.phase ~= "results" or acknowledged[p] then return end
+        if not in_area(p.player_id, BOARD) or index > #messages then
+            g.result_done(p)
             return
         end
         Dialog.notice(g,p,"RESULTS",messages[index],function()
@@ -714,6 +735,7 @@ end
 
 complete_turn=function(g, p)
     if game ~= g or g.active ~= p then return end
+    g.trade_wait=nil
     Dialog.clear(g)
     Dialog.stop_turn(g)
     for _,member in ipairs(g.players) do
@@ -963,6 +985,7 @@ open_player_turn=function(g,p,extra,remaining)
         if not is_turn(g,p,"question") then return end
         -- Invalidate every action from this decision window before rolling.
         g.decision_epoch=(g.decision_epoch or 0)+1
+        g.trade_wait=nil
         Dialog.clear(g)
         Dialog.stop_turn(g)
         Preview.clear(g)
@@ -1153,6 +1176,9 @@ local function restore_hud(g)
     end
     if g.hud_ready and g.active and not g.active.disqualified then
         Visuals.show_turn(g,g.active)
+        if g.trade_wait and not g.trade_wait.b.disqualified then
+            Visuals.show_trade_wait(g.trade_wait.a,g.trade_wait.b)
+        end
     end
     local tracked=g.phase=="chip_push" and g.push_target or g.active
     if not tracked or tracked.disqualified then tracked=g.players[1] end
@@ -1223,6 +1249,7 @@ try_resume=function(g)
             -- A removed trade partner/target invalidates the whole action.
             -- Keep the remaining turn budget, money and chip usage.
             local remaining=g.turn_remaining
+            g.trade_wait=nil
             g.decision_epoch=(g.decision_epoch or 0)+1
             Dialog.clear(g)
             open_player_turn(g,active,g.extra_turn,remaining)

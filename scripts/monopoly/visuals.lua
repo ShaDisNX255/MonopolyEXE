@@ -66,7 +66,7 @@ end
 function V.show_timer(g,seconds)
     local text=seconds and ("TIME "..seconds.."S") or nil
     for _,p in ipairs(g.players) do
-        if p.timer_text~=text then
+        if not p.offline and not p.result_left and Net.is_player(p.player_id) and p.timer_text~=text then
             p.timer_text=text
             if text then
                 local tint=seconds<=10 and {r=255,g=120,b=100,color_mode=2}
@@ -104,6 +104,7 @@ function V.show_pause(g)
     for _,p in ipairs(g.players) do
         if not p.offline and not p.forfeit_pending and Net.is_player(p.player_id) then
             Font.allocate(p)
+            if p.timer_text then Font.erase(p,"timer",false); p.timer_text=nil end
             if p.pause_text~=line or p.pause_timer~=timer then
                 p.pause_text,p.pause_timer=line,timer
                 Font.draw(p,"pause_title",line,math.max(8,math.floor((480-#line*10.5)/2)),125,1.5,
