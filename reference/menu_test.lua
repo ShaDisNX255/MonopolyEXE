@@ -1,12 +1,14 @@
 -- Run manually from the repository root: lua reference/menu_test.lua
 -- Mock the native calls; engine integration still needs real client testing.
 local handlers, sprites, objects = {}, {}, {}
+local sounds={}
 -- Simulate a client retaining a sprite ID's original texture binding.
 local texture_history={}
 local function key(id,name) return id .. ":" .. name end
 Net = {
     on=function(_,name,fn) handlers[name]=fn end,
     provide_asset_for_player=function() end,
+    play_sound_for_player=function(id,path) sounds[#sounds+1]={id=id,path=path} end,
     player_alloc_sprite=function(id,name,props)
         local k=key(id,name)
         assert(not texture_history[k] or texture_history[k]==props.texture_path,
@@ -151,3 +153,75 @@ Menu.close("switch",false)
 eq(next(objects),nil)
 eq(next(sprites),nil)
 print("Panel texture switch mock tests passed")
+
+-- Compact amount selector: horizontal input changes the value without
+-- changing the Confirm/Back cursor; closed menus ignore later input.
+local amount, horizontal_calls, choice=50,0,nil
+local function cash_rows()
+    return {{id="amount",text="AMOUNT "..amount.."Z",enabled=false,info=true},
+        {id="max",text="MAX 150Z",enabled=false,info=true},
+        {id="confirm",text="CONFIRM"},{id="back",text="BACK"}}
+end
+assert(Menu.open("cash",{title="L R CHANGE ZENNY",large=false,live=true,
+    rows=cash_rows(),on_horizontal=function(dir)
+        horizontal_calls=horizontal_calls+1
+        amount=math.max(50,math.min(150,amount+dir*50))
+        assert(Menu.set_rows("cash",cash_rows()))
+    end,on_confirm=function(id) choice=id end}))
+press("cash","UI Right") -- initial arm
+eq(amount,50)
+Menu.tick(.3)
+press("cash","Move Right")
+eq(amount,100)
+press("cash","UI Right")
+eq(amount,150)
+press("cash","Move Right")
+eq(amount,150)
+press("cash","Move Down") -- Back
+press("cash","UI Left")
+eq(amount,100)
+press("cash","Confirm")
+eq(choice,"back")
+Menu.tick(.2)
+press("cash","Move Up") -- Confirm
+press("cash","Move Left")
+eq(amount,50)
+press("cash","UI Left")
+eq(amount,50)
+press("cash","UI Right",2) -- held event is not a second press
+eq(amount,50)
+press("cash","Confirm")
+eq(choice,"confirm")
+Menu.close("cash",false)
+press("cash","Move Right")
+eq(amount,50)
+eq(horizontal_calls,6)
+eq(next(objects),nil)
+eq(next(sprites),nil)
+print("Horizontal amount selector mock tests passed")
+
+-- Initial selection is independent from the timeout default.
+local answer
+assert(Menu.open("purchase",{title="BUY",initial_id=1,rows={
+    {id=0,text="NO"},{id=1,text="YES"}},
+    on_confirm=function(id) answer=id end}))
+Menu.tick(.3)
+local before=#sounds
+press("purchase","Confirm")
+Menu.tick(.2)
+eq(answer,1)
+eq(#sounds,before+1)
+eq(sounds[#sounds].path,"/server/assets/sfx/card_choose.ogg")
+assert(Menu.open("sounds",{title="TEST",rows={{id="one",text="ONE"},{id="back",text="BACK"}},
+    on_confirm=function() end,on_cancel=function() end}))
+Menu.tick(.3)
+before=#sounds
+press("sounds","Move Down")
+eq(#sounds,before+1)
+eq(sounds[#sounds].path,"/server/assets/sfx/card_select.ogg")
+press("sounds","Confirm")
+Menu.tick(.2)
+eq(sounds[#sounds].path,"/server/assets/sfx/card_cancel.ogg")
+eq(next(objects),nil)
+eq(next(sprites),nil)
+print("Initial selection and UI sound mock tests passed")

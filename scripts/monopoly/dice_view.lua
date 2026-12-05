@@ -1,0 +1,103 @@
+-- Shared cosmetic dice animation. The server has already chosen the result
+-- through Mystery.roll; the supplied native animation consumes no RNG.
+local C=require("scripts/monopoly/config")
+local Font=require("scripts/monopoly/font")
+local D={}
+local TEX="/server/assets/ui/DICE_ROLL.png"
+local ANIM="/server/assets/ui/DICE_ROLL.animation"
+local ID="monopoly_dice_face"
+local WHITE={r=225,g=241,b=255,color_mode=2}
+local GOLD={r=255,g=213,b=96,color_mode=2}
+local PURPLE={r=219,g=161,b=255,color_mode=2}
+local MINT={r=158,g=246,b=177,color_mode=2}
+local Z=235
+local function attempt(fn,...)
+    if not fn then return false end
+    local ok,err=pcall(fn,...)
+    if not ok then print("[MonopolyEXE] Dice UI: "..tostring(err)) end
+    return ok
+end
+function D.preload(id)
+    attempt(Net.provide_asset_for_player,id,TEX)
+    attempt(Net.provide_asset_for_player,id,ANIM)
+    if C.dice_roll_sfx then attempt(Net.provide_asset_for_player,id,C.dice_roll_sfx) end
+    if C.dice_stop_sfx then attempt(Net.provide_asset_for_player,id,C.dice_stop_sfx) end
+end
+local function sound(g,path)
+    if not path then return end
+    for _,p in ipairs(g.players) do
+        attempt(Net.play_sound_for_player,p.player_id,path)
+    end
+end
+local function text(p,line,value,y,scale,tint)
+    Font.draw(p,"dice_"..line,value,math.floor((480-#value*7*scale)/2),y,scale,
+        {z=Z+2,tint=tint,shadow=true})
+end
+local function draw_state(g,s,state)
+    for _,p in ipairs(g.players) do
+        if s.allocated[p] then
+            attempt(Net.player_draw_sprite,p.player_id,ID,{
+                id=ID.."_obj",x=240,y=127,z=Z,sx=3,sy=3,anim_state=state,
+                r=s.r,g=s.g,b=s.b,color_mode=0})
+        end
+    end
+end
+function D.clear(g,disconnected_id)
+    local s=g.dice_view
+    if not s then return end
+    g.dice_view=nil -- retire callback before erasing UI
+    for _,p in ipairs(g.players) do
+        local disconnected=p.player_id==disconnected_id or not Net.is_player(p.player_id)
+        if s.allocated[p] and not disconnected then
+            attempt(Net.player_erase_sprite,p.player_id,ID.."_obj")
+            attempt(Net.player_dealloc_sprite,p.player_id,ID)
+        end
+        Font.erase(p,"dice_title",disconnected)
+        Font.erase(p,"dice_modifier",disconnected)
+        Font.erase(p,"dice_total",disconnected)
+    end
+end
+function D.start(g,active,die,modifier,total,reroll,callback,extra)
+    D.clear(g)
+    local s={elapsed=0,die=die,modifier=modifier,total=total,
+        allocated={},callback=callback,settled=false,r=255,g=255,b=255}
+    -- Multiply tint preserves the dark pips and shading of the original art.
+    -- Infection takes priority over an extra roll or a FullCust reroll.
+    if modifier=="bugfrag" then s.r,s.g,s.b=208,143,255
+    elseif modifier=="hpmemory" or extra or reroll then s.r,s.g,s.b=134,255,145 end
+    g.dice_view=s
+    for _,p in ipairs(g.players) do
+        s.allocated[p]=attempt(Net.player_alloc_sprite,p.player_id,ID,
+            {texture_path=TEX,anim_path=ANIM,anim_state="ROLL_ANIMATION"})
+        text(p,"title","P"..active.seat..(reroll and " REROLL" or (extra and " EXTRA ROLL" or " ROLLING")),65,1.5,WHITE)
+        if modifier=="hpmemory" then text(p,"modifier","HPMEMORY PLUS 2",183,1.25,MINT)
+        elseif modifier=="bugfrag" then text(p,"modifier","BUGFRAG 1 TO 3",183,1.25,PURPLE)
+        elseif extra then text(p,"modifier","FULLENERGY",183,1.25,MINT) end
+    end
+    draw_state(g,s,"ROLL_ANIMATION")
+    sound(g,C.dice_roll_sfx)
+end
+function D.tick(g,delta)
+    local s=g.dice_view
+    if not s then return end
+    s.elapsed=s.elapsed+delta
+    if not s.settled and s.elapsed>=C.dice_spin_seconds then
+        s.settled=true
+        s.elapsed=0 -- preserve full result hold even after a long tick
+        draw_state(g,s,"ROLL_"..s.die)
+        sound(g,C.dice_stop_sfx)
+        for _,p in ipairs(g.players) do
+            text(p,"total","TOTAL "..s.total,205,2,GOLD)
+        end
+        return
+    end
+    if s.settled then
+        if s.elapsed>=C.dice_hold_seconds then
+            local callback=s.callback
+            D.clear(g)
+            callback()
+        end
+        return
+    end
+end
+return D
