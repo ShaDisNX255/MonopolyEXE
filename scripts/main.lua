@@ -10,6 +10,7 @@ local Chips = require("scripts/monopoly/chips")
 local Preview = require("scripts/monopoly/attack_preview")
 local ChipMenu = require("scripts/monopoly/chip_menu")
 local LobbyView = require("scripts/monopoly/lobby_view")
+local VirusSelect = require("scripts/monopoly/virus_select")
 
 local LOBBY, BOARD = "default", "Table1"
 local MIN_PLAYERS, MAX_PLAYERS = Config.min_players, Config.max_players
@@ -19,12 +20,6 @@ local TRANSFER_TIMEOUT = 60
 local MUG = "resources/ow/prog/prog_mug.png"
 local MUG_ANIM = "resources/ow/prog/prog_mug.animation"
 local MYSTERY_SFX = "/server/assets/sfx/item_get.ogg"
-local VIRUS_PATH = "/server/assets/players/Beetank/"
-local TEXTURES = {
-    "BeetankOW.png", "BeetankEXOW.png",
-    "Beetank2OW.png", "Beetank2EXOW.png",
-    "Beetank3OW.png", "Beetank3EXOW.png",
-}
 local HOLDING_IDS = {38, 39, 41, 42}
 local OFFSETS = {{-.18,-.18}, {.18,-.18}, {-.18,.18}, {.18,.18}}
 local spaces, holding = {}, {}
@@ -177,6 +172,7 @@ local function finish_game(g, reason, disconnected_id)
     g.phase = "ending" -- invalidate all old turn callbacks immediately
     log("Ending match: " .. reason)
     Preview.clear(g)
+    VirusSelect.close_all(g,disconnected_id)
     for _, p in ipairs(g.players) do
         local disconnected = p.player_id == disconnected_id or not Net.is_player(p.player_id)
         Menu.close(p.player_id, disconnected)
@@ -226,7 +222,6 @@ local function start_match(l, id, round_limit)
     local g = {players=l.players, order={}, phase="transferring", elapsed=0, turn=0,
         round_limit=round_limit}
     Economy.begin(g)
-    local pool = {table.unpack(TEXTURES)}
     for seat, p in ipairs(g.players) do
         Chips.begin(p)
         p.seat, p.position = seat, Config.test_start_positions[seat] or 1
@@ -237,7 +232,6 @@ local function start_match(l, id, round_limit)
             assert(Config.chips[test_chip],"Invalid test start chip")
             p.chip=test_chip
         end
-        p.texture = table.remove(pool, math.random(#pool))
         p.lobby_position = copy_pos(Net.get_player_position(p.player_id))
         p.lobby_direction = Net.get_player_direction(p.player_id)
         g.order[seat] = p
@@ -277,6 +271,7 @@ end
 Net:on("player_join", function(event)
     Visuals.preload(event.player_id)
     Menu.preload(event.player_id)
+    VirusSelect.preload(event.player_id)
     Net.provide_asset_for_player(event.player_id, MYSTERY_SFX)
 end)
 
@@ -496,8 +491,8 @@ end)
 local function spawn_piece(g, p)
     local point = piece_point(g, p, p.position)
     p.bot_id = Net.create_bot({
-        name="", area_id=BOARD, texture_path=VIRUS_PATH .. p.texture,
-        animation_path=VIRUS_PATH .. "overworld.animation",
+        name="", area_id=BOARD, texture_path=p.texture,
+        animation_path=p.animation,
         x=point.x, y=point.y, z=point.z,
         direction=Direction.diagonal_from_points(spaces[p.position],spaces[Chips.wrap(p.position+1)]),
         warp_in=false, solid=false,
@@ -525,9 +520,9 @@ Net:on("player_area_transfer", function(event)
     if g.phase == "transferring" and area == BOARD and not p.arrived then
         p.arrived = true
         Net.lock_player_input(id)
-        spawn_piece(g, p)
         for _, member in ipairs(g.players) do if not member.arrived then return end end
-        g.phase, g.elapsed = "arriving", 0
+        g.phase,g.elapsed="selecting",0
+        if not VirusSelect.start(g) then finish_game(g,"virus selection could not open") end
     elseif area ~= BOARD and g.phase ~= "transferring" then
         finish_game(g, "player left board")
     end
@@ -973,9 +968,20 @@ Net:on("tick", function(event)
     if g.phase == "transferring" then
         g.elapsed = g.elapsed + dt
         if g.elapsed >= TRANSFER_TIMEOUT then finish_game(g, "start transfer timed out") end
+    elseif g.phase == "selecting" then
+        local result=VirusSelect.tick(g,dt)
+        if result=="error" then finish_game(g,"virus selection failed")
+        elseif result=="done" then
+            if not VirusSelect.prepare_pieces(g) then
+                finish_game(g,"selected virus asset unavailable"); return
+            end
+            VirusSelect.close_all(g)
+            g.phase,g.elapsed="arriving",0
+        end
     elseif g.phase == "arriving" then
         g.elapsed = g.elapsed + dt
         if g.elapsed >= ARRIVAL_SECONDS then
+            for _,p in ipairs(g.players) do spawn_piece(g,p) end
             Visuals.begin(g)
             next_turn(g)
         end

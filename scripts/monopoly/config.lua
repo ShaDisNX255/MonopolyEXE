@@ -90,4 +90,6 @@ C.blocked_chip_cash={green=100,blue=250}
 -- Example: [1]="Cannon", [2]="Barrier"; positions [1]=2,[2]=5.
 C.test_start_chips={}
 C.test_start_positions={}
+-- Character selection shares one server-tick countdown across participants.
+C.selection_seconds=60
 return C
