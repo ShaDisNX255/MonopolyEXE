@@ -8,6 +8,7 @@
  <tileset firstgid="1" source="../assets/tiles/rainbow_floor.tsx"/>
  <tileset firstgid="17" source="../assets/tiles/floor.tsx"/>
  <tileset firstgid="20" source="../assets/tiles/MysteryData.tsx"/>
+ <tileset firstgid="60" source="../assets/tiles/attack_indicator.tsx"/>
  <layer id="1" name="Floor0" width="15" height="15">
   <data encoding="csv">
 1,4,8,10,0,0,0,0,0,0,0,0,0,0,0,
