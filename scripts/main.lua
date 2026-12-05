@@ -867,7 +867,7 @@ local function open_player_turn(g,p,extra)
             Dice.start(g,p,die,modifier,g.roll,reroll,function()
                 if not is_turn(g,p,"dice_animation") then return end
                 after()
-            end)
+            end,extra)
         end
         animate(false,function()
             if Chips.can_use(p,"FullCust") then

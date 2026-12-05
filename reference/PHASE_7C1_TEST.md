@@ -51,9 +51,15 @@ Use config.lua to lower durations temporarily, then restore normal defaults.
   only for actual player navigation, confirm/back (no automatic refresh
   noise). Virus browsing/confirmation also uses the shared sounds.
 - BUY PROPERTY initially highlights YES. Cancel and timeout still decline.
-- Roll Dice starts a synchronized HUD die animation for everyone: 1.2s spin,
-  0.9s result hold, then movement (or FullCust decision). A reroll animates
-  a second time; HPMemory shows base face plus 2, BugFrag uses faces 1–3.
+- Roll Dice plays the supplied native DICE_ROLL.png / DICE_ROLL.animation:
+  ROLL_ANIMATION for one complete 1.08s cycle, then ROLL_1 through ROLL_6
+  for the actual die, followed by a 0.9s result hold and movement (or
+  FullCust decision). HPMemory, FullEnergy bonus rolls and FullCust rerolls
+  are green; BugFrag is purple and takes priority over boosts. BugFrag
+  results remain limited to 1–3; its rolling animation uses the same
+  original rotating artwork. Normal dice retain original colors.
+  Optional dice_roll_sfx and dice_stop_sfx paths are preloaded and played
+  once at the corresponding transitions. No audio assigned yet.
   Dice RNG and modifiers are unchanged, no extra confirm press, no decision
   time consumed. The old dice result acknowledgment menu is removed.
 - Test normal/auto/FullEnergy/FullCust/HPMemory/BugFrag rolls, observer

@@ -1,12 +1,15 @@
 -- lua reference/dice_view_test.lua
-local frames,allocated,erased,labels={},{},{},{}
+local frames,allocated,erased,labels,tints,draws,sounds={},{},{},{},{},0,{}
 local function key(id,name) return id..":"..name end
 Net={is_player=function() return true end,
     provide_asset_for_player=function() end,
+    play_sound_for_player=function(id,path) sounds[#sounds+1]={id=id,path=path} end,
     player_alloc_sprite=function(id,name) allocated[key(id,name)]=true end,
     player_draw_sprite=function(id,name,props)
         assert(allocated[key(id,name)])
         frames[id]=props.anim_state
+        tints[id]={props.r,props.g,props.b,props.color_mode}
+        draws=draws+1
     end,
     player_erase_sprite=function(id,name) erased[key(id,name)]=true end,
     player_dealloc_sprite=function(id,name) allocated[key(id,name)]=nil end}
@@ -19,13 +22,13 @@ local p,q={player_id="p",seat=1},{player_id="q",seat=2}
 local g={players={p,q}}
 local done=0
 D.start(g,p,3,"bugfrag",3,false,function() done=done+1 end)
-for i=1,10 do
-    D.tick(g,.08)
-    assert(frames.p==frames.q)
-    assert(tonumber(frames.p:match("%d+"))<=3)
-end
+assert(frames.p=="ROLL_ANIMATION" and frames.q=="ROLL_ANIMATION")
+assert(tints.p[3]==255 and tints.p[2]<tints.p[1])
+local before=draws
+D.tick(g,.5)
+assert(draws==before) -- client plays the native animation without redraw spam
 D.tick(g,C.dice_spin_seconds)
-assert(frames.p=="FACE_3" and frames.q=="FACE_3")
+assert(frames.p=="ROLL_3" and frames.q=="ROLL_3")
 assert(labels["p:dice_total"]=="TOTAL 3" and done==0)
 D.tick(g,C.dice_hold_seconds)
 assert(done==1 and g.dice_view==nil and next(allocated)==nil and next(labels)==nil)
@@ -33,8 +36,25 @@ D.tick(g,99)
 assert(done==1)
 D.start(g,p,6,"hpmemory",8,true,function() done=done+1 end)
 D.tick(g,C.dice_spin_seconds)
-assert(frames.p=="FACE_6" and labels["q:dice_total"]=="TOTAL 8")
+assert(frames.p=="ROLL_6" and labels["q:dice_total"]=="TOTAL 8")
 D.clear(g)
 D.tick(g,99)
 assert(done==1 and next(allocated)==nil and next(labels)==nil)
 print("Dice presentation mock tests passed")
+
+-- FullEnergy tint applies to the bonus roll even without a roll modifier.
+D.start(g,p,4,nil,4,false,function() end,true)
+assert(tints.p[2]==255 and tints.p[1]<255 and tints.p[3]<255)
+D.clear(g)
+D.start(g,p,3,"bugfrag",3,false,function() end,true)
+assert(tints.p[3]==255 and tints.p[2]<tints.p[1])
+D.clear(g)
+C.dice_roll_sfx="/server/assets/sfx/test_roll.ogg"
+C.dice_stop_sfx="/server/assets/sfx/test_stop.ogg"
+D.start(g,p,4,nil,4,false,function() end)
+assert(tints.p[1]==255 and tints.p[2]==255 and tints.p[3]==255)
+assert(#sounds==2 and sounds[1].path==C.dice_roll_sfx)
+D.tick(g,C.dice_spin_seconds)
+assert(#sounds==4 and sounds[3].path==C.dice_stop_sfx)
+D.clear(g)
+print("Supplied animation, tint priority and sound hooks mock tests passed")

@@ -1,14 +1,14 @@
 -- Shared cosmetic dice animation. The server has already chosen the result
--- through Mystery.roll; cycling faces does not consume any RNG or input.
+-- through Mystery.roll; the supplied native animation consumes no RNG.
 local C=require("scripts/monopoly/config")
 local Font=require("scripts/monopoly/font")
 local D={}
-local TEX="/server/assets/ui/dice_faces.png"
-local ANIM="/server/assets/ui/dice_faces.animation"
+local TEX="/server/assets/ui/DICE_ROLL.png"
+local ANIM="/server/assets/ui/DICE_ROLL.animation"
 local ID="monopoly_dice_face"
 local WHITE={r=225,g=241,b=255,color_mode=2}
 local GOLD={r=255,g=213,b=96,color_mode=2}
-local RED={r=255,g=138,b=112,color_mode=2}
+local PURPLE={r=219,g=161,b=255,color_mode=2}
 local MINT={r=158,g=246,b=177,color_mode=2}
 local Z=235
 local function attempt(fn,...)
@@ -20,16 +20,25 @@ end
 function D.preload(id)
     attempt(Net.provide_asset_for_player,id,TEX)
     attempt(Net.provide_asset_for_player,id,ANIM)
+    if C.dice_roll_sfx then attempt(Net.provide_asset_for_player,id,C.dice_roll_sfx) end
+    if C.dice_stop_sfx then attempt(Net.provide_asset_for_player,id,C.dice_stop_sfx) end
+end
+local function sound(g,path)
+    if not path then return end
+    for _,p in ipairs(g.players) do
+        attempt(Net.play_sound_for_player,p.player_id,path)
+    end
 end
 local function text(p,line,value,y,scale,tint)
     Font.draw(p,"dice_"..line,value,math.floor((480-#value*7*scale)/2),y,scale,
         {z=Z+2,tint=tint,shadow=true})
 end
-local function face(g,s,n,y)
+local function draw_state(g,s,state)
     for _,p in ipairs(g.players) do
         if s.allocated[p] then
             attempt(Net.player_draw_sprite,p.player_id,ID,{
-                id=ID.."_obj",x=240,y=y,z=Z,sx=3,sy=3,anim_state="FACE_"..n})
+                id=ID.."_obj",x=240,y=127,z=Z,sx=3,sy=3,anim_state=state,
+                r=s.r,g=s.g,b=s.b,color_mode=0})
         end
     end
 end
@@ -48,20 +57,25 @@ function D.clear(g,disconnected_id)
         Font.erase(p,"dice_total",disconnected)
     end
 end
-function D.start(g,active,die,modifier,total,reroll,callback)
+function D.start(g,active,die,modifier,total,reroll,callback,extra)
     D.clear(g)
     local s={elapsed=0,die=die,modifier=modifier,total=total,
-        limit=modifier=="bugfrag" and 3 or 6,allocated={},callback=callback,
-        frame=-1,settled=false}
+        allocated={},callback=callback,settled=false,r=255,g=255,b=255}
+    -- Multiply tint preserves the dark pips and shading of the original art.
+    -- Infection takes priority over an extra roll or a FullCust reroll.
+    if modifier=="bugfrag" then s.r,s.g,s.b=208,143,255
+    elseif modifier=="hpmemory" or extra or reroll then s.r,s.g,s.b=134,255,145 end
     g.dice_view=s
     for _,p in ipairs(g.players) do
         s.allocated[p]=attempt(Net.player_alloc_sprite,p.player_id,ID,
-            {texture_path=TEX,anim_path=ANIM,anim_state="FACE_1"})
-        text(p,"title","P"..active.seat..(reroll and " REROLL" or " ROLLING"),65,1.5,WHITE)
+            {texture_path=TEX,anim_path=ANIM,anim_state="ROLL_ANIMATION"})
+        text(p,"title","P"..active.seat..(reroll and " REROLL" or (extra and " EXTRA ROLL" or " ROLLING")),65,1.5,WHITE)
         if modifier=="hpmemory" then text(p,"modifier","HPMEMORY PLUS 2",183,1.25,MINT)
-        elseif modifier=="bugfrag" then text(p,"modifier","BUGFRAG 1 TO 3",183,1.25,RED) end
+        elseif modifier=="bugfrag" then text(p,"modifier","BUGFRAG 1 TO 3",183,1.25,PURPLE)
+        elseif extra then text(p,"modifier","FULLENERGY",183,1.25,MINT) end
     end
-    face(g,s,1,127)
+    draw_state(g,s,"ROLL_ANIMATION")
+    sound(g,C.dice_roll_sfx)
 end
 function D.tick(g,delta)
     local s=g.dice_view
@@ -70,7 +84,8 @@ function D.tick(g,delta)
     if not s.settled and s.elapsed>=C.dice_spin_seconds then
         s.settled=true
         s.elapsed=0 -- preserve full result hold even after a long tick
-        face(g,s,s.die,127)
+        draw_state(g,s,"ROLL_"..s.die)
+        sound(g,C.dice_stop_sfx)
         for _,p in ipairs(g.players) do
             text(p,"total","TOTAL "..s.total,205,2,GOLD)
         end
@@ -83,14 +98,6 @@ function D.tick(g,delta)
             callback()
         end
         return
-    end
-    -- Advance at 12.5 fps; deterministic changing faces, no math.random().
-    local frame=math.floor(s.elapsed/0.08)
-    if frame~=s.frame then
-        s.frame=frame
-        local n=(frame*5+1)%s.limit+1
-        local y=127-math.floor(math.abs(math.sin(frame*0.9))*13)
-        face(g,s,n,y)
     end
 end
 return D

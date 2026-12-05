@@ -1,0 +1,38 @@
+animation state="ROLL_ANIMATION"
+frame duration="0.06" x="56" y="60" w="28" h="28" originx="13" originy="13"
+frame duration="0.06" x="84" y="90" w="28" h="22" originx="13" originy="11"
+frame duration="0.06" x="0" y="0" w="28" h="30" originx="13" originy="14"
+frame duration="0.06" x="84" y="60" w="28" h="28" originx="13" originy="13"
+frame duration="0.06" x="112" y="90" w="28" h="22" originx="13" originy="10"
+frame duration="0.06" x="28" y="0" w="28" h="30" originx="13" originy="15"
+frame duration="0.06" x="0" y="118" w="28" h="22" originx="13" originy="11"
+frame duration="0.06" x="56" y="0" w="28" h="30" originx="13" originy="15"
+frame duration="0.06" x="112" y="60" w="28" h="28" originx="13" originy="13"
+frame duration="0.06" x="0" y="90" w="28" h="28" originx="13" originy="14"
+frame duration="0.06" x="28" y="118" w="28" h="22" originx="13" originy="11"
+frame duration="0.06" x="84" y="0" w="28" h="30" originx="13" originy="15"
+frame duration="0.06" x="28" y="90" w="28" h="28" originx="13" originy="13"
+frame duration="0.06" x="56" y="118" w="28" h="22" originx="13" originy="11"
+frame duration="0.06" x="112" y="0" w="28" h="30" originx="13" originy="15"
+frame duration="0.06" x="56" y="90" w="28" h="28" originx="13" originy="13"
+frame duration="0.06" x="84" y="118" w="28" h="22" originx="13" originy="11"
+frame duration="0.06" x="0" y="30" w="28" h="30" originx="13" originy="15"
+
+animation state="ROLL_1"
+frame duration="0.1" x="28" y="30" w="28" h="30" originx="13" originy="14"
+
+animation state="ROLL_2"
+frame duration="0.1" x="56" y="30" w="28" h="30" originx="13" originy="14"
+
+animation state="ROLL_3"
+frame duration="0.1" x="84" y="30" w="28" h="30" originx="13" originy="14"
+
+animation state="ROLL_4"
+frame duration="0.1" x="112" y="30" w="28" h="30" originx="13" originy="14"
+
+animation state="ROLL_5"
+frame duration="0.1" x="0" y="60" w="28" h="30" originx="13" originy="14"
+
+animation state="ROLL_6"
+frame duration="0.1" x="28" y="60" w="28" h="30" originx="13" originy="14"
+
