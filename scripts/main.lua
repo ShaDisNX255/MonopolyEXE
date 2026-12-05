@@ -43,6 +43,7 @@ local host_id = Net.create_bot({
     texture_path="/server/assets/prog.png",
     animation_path="/server/assets/prog.animation",
     x=spawn.x, y=spawn.y, z=spawn.z,
+    direction=Direction.DOWN_RIGHT,
 })
 
 -- Prefer the user's Tiled marker. Main may still have the older map; in
@@ -63,7 +64,8 @@ if rule_spawn then
     rules_id=Net.create_bot({name="",area_id=LOBBY,solid=true,warp_in=false,
         texture_path="/server/assets/normal-navi-bn4_green.png",
         animation_path="/server/assets/normal-navi-bn4_green.animation",
-        x=rule_spawn.x,y=rule_spawn.y,z=rule_spawn.z})
+        x=rule_spawn.x,y=rule_spawn.y,z=rule_spawn.z,
+        direction=Direction.DOWN_LEFT})
 end
 local lobby, game
 local pause_match,try_resume,forfeit_player,tick_recovery
@@ -311,7 +313,15 @@ local function start_match(l, id, round_limit)
     return true
 end
 
+local function log_connection(kind,id)
+    local ok,name=pcall(Net.get_player_name,id)
+    name=ok and type(name)=="string" and name or "Unknown"
+    -- Single-line activity records; never include private player secrets.
+    log(kind..": "..name:gsub("[%c]"," "))
+end
+
 Net:on("player_join", function(event)
+    log_connection("PLAYER_JOIN",event.player_id)
     Visuals.preload(event.player_id)
     Menu.preload(event.player_id)
     VirusSelect.preload(event.player_id)
@@ -472,7 +482,7 @@ Net:on("actor_interaction", function(event)
         local token={}
         prompts[id]=token
         Net.lock_player_input(id)
-        Net.set_bot_direction(rules_id,Direction.diagonal_from_points(rule_spawn,Net.get_player_position(id)))
+        -- Keep the rules Navi facing down-left.
         open_rules(id,token)
         return
     end
@@ -485,7 +495,7 @@ Net:on("actor_interaction", function(event)
     local token = {}
     prompts[id] = token
     Net.lock_player_input(id)
-    Net.set_bot_direction(host_id, Direction.diagonal_from_points(spawn, Net.get_player_position(id)))
+    -- Keep the host Prog facing down-right.
     if Config.use_custom_menus then open_live_lobby(id,token); return end
     local l = lobby
     if not l then
@@ -654,6 +664,7 @@ end)
 
 Net:on("player_disconnect", function(event)
     local id = event.player_id
+    log_connection("PLAYER_LEAVE",id)
     prompts[id], return_pending[id] = nil, nil
     if lobby then leave_lobby(lobby, id) end
     local g=game
