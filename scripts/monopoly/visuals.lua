@@ -66,7 +66,7 @@ end
 function V.show_timer(g,seconds)
     local text=seconds and ("TIME "..seconds.."S") or nil
     for _,p in ipairs(g.players) do
-        if p.timer_text~=text then
+        if not p.offline and not p.result_left and Net.is_player(p.player_id) and p.timer_text~=text then
             p.timer_text=text
             if text then
                 local tint=seconds<=10 and {r=255,g=120,b=100,color_mode=2}
@@ -91,6 +91,49 @@ function V.show_trade_wait(a,b)
     Font.draw(a,"turn","WAITING FOR P"..b.seat,8,64,1,{tint=GOLD,shadow=true})
 end
 
+function V.show_pause(g)
+    local seats,seconds={},nil
+    for _,p in ipairs(g.players) do
+        if p.offline and not p.forfeit_pending then
+            seats[#seats+1]="P"..p.seat
+            seconds=seconds and math.min(seconds,p.reconnect_left) or p.reconnect_left
+        end
+    end
+    local line="WAITING FOR "..table.concat(seats," ")
+    local timer=math.ceil(seconds or 0).."S TO RECONNECT"
+    for _,p in ipairs(g.players) do
+        if not p.offline and not p.forfeit_pending and Net.is_player(p.player_id) then
+            Font.allocate(p)
+            if p.timer_text then Font.erase(p,"timer",false); p.timer_text=nil end
+            if p.pause_text~=line or p.pause_timer~=timer then
+                p.pause_text,p.pause_timer=line,timer
+                Font.draw(p,"pause_title",line,math.max(8,math.floor((480-#line*10.5)/2)),125,1.5,
+                    {z=270,tint=GOLD,shadow=true})
+                Font.draw(p,"pause_timer",timer,math.floor((480-#timer*10.5)/2),150,1.5,
+                    {z=270,tint=CYAN,shadow=true})
+            end
+        end
+    end
+end
+function V.clear_pause(p,disconnected)
+    Font.erase(p,"pause_title",disconnected)
+    Font.erase(p,"pause_timer",disconnected)
+    p.pause_text,p.pause_timer=nil,nil
+end
+function V.release(g,space)
+    local entry=g.original_tiles and g.original_tiles[space]
+    if entry then
+        attempt("Release property",function()
+            local t=entry.tile
+            Net.set_tile(BOARD,entry.x,entry.y,entry.z,t.gid,
+                t.flipped_horizontally,t.flipped_vertically,t.rotated)
+        end)
+    end
+    local bot=g.dev_bots and g.dev_bots[space]
+    if bot and Net.is_bot(bot) then Net.remove_bot(bot,false) end
+    if g.dev_bots then g.dev_bots[space]=nil end
+    g.owners[space],g.levels[space]=nil,nil
+end
 function V.show_results(g)
     for _, p in ipairs(g.players) do
         Font.draw(p, "turn", "GAME OVER", 8, 64, 1,{tint=GOLD,shadow=true})

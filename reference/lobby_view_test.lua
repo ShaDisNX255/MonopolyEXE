@@ -23,3 +23,8 @@ assert(L.next_round(10,{10,15,25})==15)
 assert(L.next_round(25,{10,15,25})==10)
 assert(row(L.rows(nil,"a",2,4,15,false),"host"))
 print("Lobby view tests passed")
+
+local solo={host="a",players={{player_id="a",name="Host",ready=true}}}
+local start=row(L.rows(solo,"a",2,4,15,false),"start")
+assert(not start.enabled and start.text=="NEED 2 PLAYERS")
+print("Production minimum mock test passed")

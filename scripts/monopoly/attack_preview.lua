@@ -9,6 +9,7 @@ function P.clear(g)
         if not ok then print("[MonopolyEXE] Indicator cleanup failed: "..tostring(err)) end
     end
     g.attack_indicators={}
+    g.attack_preview=nil
 end
 function P.show(g,p,spaces,plan)
     P.clear(g)
@@ -33,6 +34,21 @@ function P.show(g,p,spaces,plan)
         P.clear(g)
         print("[MonopolyEXE] Attack preview failed: "..tostring(err))
     end
+    if ok then g.attack_preview={p=p,spaces=spaces,plan=plan} end
     return ok
+end
+function P.restore(g,record)
+    if not record then return end
+    local p,spaces,plan=record.p,record.spaces,record.plan
+    if not P.show(g,p,spaces,plan) then return end
+    local origin=spaces[p.position]
+    local minx,maxx,miny,maxy=origin.x,origin.x,origin.y,origin.y
+    for _,space in ipairs(plan.path) do
+        local point=spaces[space]
+        minx,maxx,miny,maxy=math.min(minx,point.x),math.max(maxx,point.x),
+            math.min(miny,point.y),math.max(maxy,point.y)
+    end
+    Net.track_with_player_camera(p.player_id)
+    Net.move_player_camera(p.player_id,(minx+maxx)/2,(miny+maxy)/2,origin.z,0)
 end
 return P

@@ -1,5 +1,5 @@
 -- Provisional playtest balance; all currency amounts are multiples of 50Z.
-local C = {min_players=1, max_players=4, starting_money=1500, start_reward=250,
+local C = {min_players=2, max_players=4, starting_money=1500, start_reward=250,
     round_options={10,15,25}, use_custom_menus=true}
 -- Board-space IDs are stable; names are the player-facing area labels.
 C.properties = {
@@ -92,6 +92,7 @@ C.test_start_chips={}
 C.test_start_positions={}
 -- Character selection shares one server-tick countdown across participants.
 C.selection_seconds=60
+C.reconnect_seconds=60
 -- All match deadlines use server tick delta, not wall clock.
 C.turn_seconds=60
 C.purchase_seconds=15
@@ -102,7 +103,7 @@ C.notice_seconds=8
 -- ROLL_ANIMATION has 18 frames at 0.06s each.
 C.dice_spin_seconds=1.08
 C.dice_hold_seconds=0.9
--- Dice audio disabled pending confirmation of sound-effect cancellation support.
-C.dice_roll_sfx=nil
-C.dice_stop_sfx=nil
+-- Fixed-length roll sound matches the automatic dice animation.
+C.dice_roll_sfx="/server/assets/sfx/Dice_roll_short.ogg"
+C.dice_stop_sfx="/server/assets/sfx/Dice_hit.ogg"
 return C

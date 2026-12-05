@@ -42,10 +42,9 @@ local function draw_state(g,s,state)
         end
     end
 end
-function D.clear(g,disconnected_id)
+function D.suspend(g,disconnected_id)
     local s=g.dice_view
     if not s then return end
-    g.dice_view=nil -- retire callback before erasing UI
     for _,p in ipairs(g.players) do
         local disconnected=p.player_id==disconnected_id or not Net.is_player(p.player_id)
         if s.allocated[p] and not disconnected then
@@ -56,6 +55,30 @@ function D.clear(g,disconnected_id)
         Font.erase(p,"dice_modifier",disconnected)
         Font.erase(p,"dice_total",disconnected)
     end
+    s.allocated={}
+end
+function D.clear(g,disconnected_id)
+    D.suspend(g,disconnected_id)
+    g.dice_view=nil -- retire callback before gameplay continues
+end
+local function restore_view(g,s)
+    for _,p in ipairs(g.players) do
+        s.allocated[p]=attempt(Net.player_alloc_sprite,p.player_id,ID,
+            {texture_path=TEX,anim_path=ANIM,anim_state="ROLL_ANIMATION"})
+        text(p,"title",s.title,65,1.5,WHITE)
+        if s.modifier=="hpmemory" then text(p,"modifier","HPMEMORY PLUS 2",183,1.25,MINT)
+        elseif s.modifier=="bugfrag" then text(p,"modifier","BUGFRAG 1 TO 3",183,1.25,PURPLE)
+        elseif s.extra then text(p,"modifier","FULLENERGY",183,1.25,MINT) end
+        if s.settled then text(p,"total","TOTAL "..s.total,205,2,GOLD) end
+    end
+    draw_state(g,s,s.settled and ("ROLL_"..s.die) or "ROLL_ANIMATION")
+end
+function D.resume(g)
+    local s=g.dice_view
+    if not s then return end
+    -- Restart only the cosmetic spin, never the already chosen RNG result.
+    if not s.settled then s.elapsed=0 end
+    restore_view(g,s)
 end
 function D.start(g,active,die,modifier,total,reroll,callback,extra)
     D.clear(g)
@@ -65,16 +88,10 @@ function D.start(g,active,die,modifier,total,reroll,callback,extra)
     -- Infection takes priority over an extra roll or a FullCust reroll.
     if modifier=="bugfrag" then s.r,s.g,s.b=208,143,255
     elseif modifier=="hpmemory" or extra or reroll then s.r,s.g,s.b=134,255,145 end
+    s.title="P"..active.seat..(reroll and " REROLL" or (extra and " EXTRA ROLL" or " ROLLING"))
+    s.extra=extra
     g.dice_view=s
-    for _,p in ipairs(g.players) do
-        s.allocated[p]=attempt(Net.player_alloc_sprite,p.player_id,ID,
-            {texture_path=TEX,anim_path=ANIM,anim_state="ROLL_ANIMATION"})
-        text(p,"title","P"..active.seat..(reroll and " REROLL" or (extra and " EXTRA ROLL" or " ROLLING")),65,1.5,WHITE)
-        if modifier=="hpmemory" then text(p,"modifier","HPMEMORY PLUS 2",183,1.25,MINT)
-        elseif modifier=="bugfrag" then text(p,"modifier","BUGFRAG 1 TO 3",183,1.25,PURPLE)
-        elseif extra then text(p,"modifier","FULLENERGY",183,1.25,MINT) end
-    end
-    draw_state(g,s,"ROLL_ANIMATION")
+    restore_view(g,s)
     sound(g,C.dice_roll_sfx)
 end
 function D.tick(g,delta)

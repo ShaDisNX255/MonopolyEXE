@@ -1,4 +1,4 @@
--- MonopolyEXE Phase 6: Battle Chips.
+-- MonopolyEXE public beta: reconnect recovery and rules guide.
 local Direction = require("scripts/libs/direction")
 local Visuals = require("scripts/monopoly/visuals")
 local Config = require("scripts/monopoly/config")
@@ -13,6 +13,9 @@ local LobbyView = require("scripts/monopoly/lobby_view")
 local VirusSelect = require("scripts/monopoly/virus_select")
 local Dialog = require("scripts/monopoly/timed_dialog")
 local Dice = require("scripts/monopoly/dice_view")
+local Recovery = require("scripts/monopoly/recovery")
+local Rules = require("scripts/monopoly/rules")
+local Font = require("scripts/monopoly/font")
 
 local LOBBY, BOARD = "default", "Table1"
 local MIN_PLAYERS, MAX_PLAYERS = Config.min_players, Config.max_players
@@ -42,7 +45,29 @@ local host_id = Net.create_bot({
     x=spawn.x, y=spawn.y, z=spawn.z,
 })
 
+-- Prefer the user's Tiled marker. Main may still have the older map; in
+-- that case choose an adjacent walkable floor tile without editing the map.
+local ok,rule_spawn=pcall(Net.get_object_by_name,LOBBY,"Bot Spawn2")
+if not ok then rule_spawn=nil end
+if not rule_spawn then
+    for _,offset in ipairs({{1,0},{0,1},{-1,0},{0,-1},{2,0},{0,2}}) do
+        local x,y=spawn.x+offset[1],spawn.y+offset[2]
+        local success,tile=pcall(Net.get_tile,LOBBY,math.floor(x),math.floor(y),math.floor(spawn.z))
+        if success and tile and tile.gid and tile.gid>0 then
+            rule_spawn={x=x,y=y,z=spawn.z}; break
+        end
+    end
+end
+local rules_id
+if rule_spawn then
+    rules_id=Net.create_bot({name="",area_id=LOBBY,solid=true,warp_in=false,
+        texture_path="/server/assets/normal-navi-bn4_green.png",
+        animation_path="/server/assets/normal-navi-bn4_green.animation",
+        x=rule_spawn.x,y=rule_spawn.y,z=rule_spawn.z})
+end
 local lobby, game
+local pause_match,try_resume,forfeit_player,tick_recovery
+local open_player_turn,next_turn,show_results,complete_turn,resolve_landing
 local prompts = {}
 local return_pending = {} -- Keep late transfer recovery independent of game lifetime.
 local function log(message) print("[MonopolyEXE] " .. message) end
@@ -172,6 +197,7 @@ end
 local function finish_game(g, reason, disconnected_id)
     if game ~= g or g.phase == "ending" then return end
     g.phase = "ending" -- invalidate all old turn callbacks immediately
+    g.paused,g.pause_menus,g.paused_preview=nil,nil,nil
     log("Ending match: " .. reason)
     Preview.clear(g)
     VirusSelect.close_all(g,disconnected_id)
@@ -226,6 +252,18 @@ local function start_match(l, id, round_limit)
     end
     local g = {players=l.players, order={}, phase="transferring", elapsed=0, turn=0,
         round_limit=round_limit}
+    -- Require distinct stable identities so a reconnect cannot claim a
+    -- different seat. Secrets remain in memory and are never displayed/logged.
+    local seen={}
+    for _,p in ipairs(g.players) do
+        local ok,secret=pcall(Net.get_player_secret,p.player_id)
+        if not ok or type(secret)~="string" or secret=="" or seen[secret] then
+            log("Cannot start: missing or duplicate player identity")
+            return false
+        end
+        seen[secret]=true
+        p.secret=secret
+    end
     Economy.begin(g)
     for seat, p in ipairs(g.players) do
         Chips.begin(p)
@@ -279,14 +317,37 @@ Net:on("player_join", function(event)
     VirusSelect.preload(event.player_id)
     Dice.preload(event.player_id)
     Net.provide_asset_for_player(event.player_id, MYSTERY_SFX)
+    local g=game
+    if not g or not g.paused then return end
+    local ok,secret=pcall(Net.get_player_secret,event.player_id)
+    local p=ok and Recovery.find(g,secret)
+    if not p then return end
+    -- Keep the same player table (owners, turn order, callbacks reference it).
+    p.player_id=event.player_id
+    p.rejoining=true
+    p.arrived=false
+    Font.clear(p,true)
+    p.timer_text,p.pause_text,p.pause_timer=nil,nil,nil
+    Net.lock_player_input(p.player_id)
+    local point=holding[p.seat]
+    for _,member in ipairs(g.players) do
+        if member.texture then
+            Net.provide_asset_for_player(p.player_id,member.texture)
+            Net.provide_asset_for_player(p.player_id,member.animation)
+        end
+    end
+    Net.transfer_player(p.player_id,BOARD,false,point.x,point.y,point.z)
 end)
 
 -- WCity tournament-style live lobby: roster + actions, with no chained
 -- question_player dialogs. The original lobby remains a config fallback.
+local open_rules
 local function lobby_rows(id)
-    return LobbyView.rows(lobby,id,MIN_PLAYERS,MAX_PLAYERS,
+    local rows=LobbyView.rows(lobby,id,MIN_PLAYERS,MAX_PLAYERS,
         lobby and lobby.round_limit or Config.round_options[2] or Config.round_options[1],
         game~=nil or next(return_pending)~=nil)
+    if not rules_id then table.insert(rows,#rows,{id="rules",text="HOW TO PLAY"}) end
+    return rows
 end
 local function refresh_lobby_views()
     local viewers={}
@@ -334,6 +395,7 @@ local function open_live_lobby(id,token)
     local function choose(choice)
         if prompts[id]~=token or not in_area(id,LOBBY) then return end
         if choice=="exit" then finish_menu(id,token); return end
+        if choice=="rules" then open_rules(id,token); return end
         if game or next(return_pending) then refresh_lobby_views(); return end
         local l=lobby
         local member=l and find_player(l,id)
@@ -375,8 +437,45 @@ local function open_live_lobby(id,token)
     end
 end
 
+open_rules=function(id,token)
+    if prompts[id]~=token or not in_area(id,LOBBY) then finish_menu(id,token); return end
+    token.live=true
+    token.mode="rules"
+    local rows={}
+    for i,topic in ipairs(Rules.topics) do rows[#rows+1]={id=i,text=topic.title} end
+    rows[#rows+1]={id="exit",text="EXIT"}
+    if not Menu.open(id,{title="HOW TO PLAY",large=true,rows=rows,
+        on_cancel=function() finish_menu(id,token) end,
+        on_confirm=function(choice)
+            if prompts[id]~=token or not in_area(id,LOBBY) then return end
+            if choice=="exit" then finish_menu(id,token); return end
+            token.live=false
+            local pages=Rules.topics[choice].pages
+            local function send(index)
+                if prompts[id]~=token then return end
+                if not in_area(id,LOBBY) then finish_menu(id,token); return end
+                if not pages[index] then open_rules(id,token); return end
+                Async.message_player(id,pages[index],"/server/assets/normal-navi-bn4_green_mug.png",
+                    "/server/assets/mug.animation").and_then(function(response)
+                    if prompts[id]~=token then return end
+                    if response==nil then finish_menu(id,token) else send(index+1) end
+                end)
+            end
+            send(1)
+        end}) then finish_menu(id,token) end
+end
 Net:on("actor_interaction", function(event)
-    if event.actor_id ~= host_id or event.button ~= 0 then return end
+    if event.button~=0 or (event.actor_id~=host_id and event.actor_id~=rules_id) then return end
+    if rules_id and event.actor_id==rules_id then
+        local id=event.player_id
+        if not in_area(id,LOBBY) or prompts[id] or return_pending[id] or Net.is_player_in_widget(id) then return end
+        local token={}
+        prompts[id]=token
+        Net.lock_player_input(id)
+        Net.set_bot_direction(rules_id,Direction.diagonal_from_points(rule_spawn,Net.get_player_position(id)))
+        open_rules(id,token)
+        return
+    end
     local id = event.player_id
     if not in_area(id, LOBBY) or prompts[id] or return_pending[id] then return end
     if not Config.use_custom_menus and (game or next(return_pending)) then
@@ -523,25 +622,56 @@ Net:on("player_area_transfer", function(event)
     local g = game
     local p = g and find_player(g, id)
     if not p then return end
+    if p.rejoining then
+        if area~=BOARD then return end
+        if p.forfeit_pending then try_resume(g); return end
+        p.offline,p.rejoining,p.reconnect_left=nil,nil,nil
+        p.arrived=true
+        Net.lock_player_input(id)
+        log("P"..p.seat.." reconnected")
+        try_resume(g)
+        return
+    end
+    if p.offline or p.forfeit_pending then return end
     if g.phase == "transferring" and area == BOARD and not p.arrived then
         p.arrived = true
         Net.lock_player_input(id)
+        if g.paused then try_resume(g); return end
         for _, member in ipairs(g.players) do if not member.arrived then return end end
         g.phase,g.elapsed="selecting",0
         if not VirusSelect.start(g) then finish_game(g,"virus selection could not open") end
     elseif area ~= BOARD and g.phase ~= "transferring" then
-        finish_game(g, "player left board")
+        if g.phase=="results" then
+            p.result_left=true
+            Menu.close(id,false)
+            Visuals.clear_hud(p,false)
+            Net.unlock_player_camera(id)
+            Net.unlock_player_input(id)
+            if g.result_done then g.result_done(p) end
+        else forfeit_player(g,p) end
     end
 end)
 
 Net:on("player_disconnect", function(event)
     local id = event.player_id
-    Menu.close(id,true)
     prompts[id], return_pending[id] = nil, nil
     if lobby then leave_lobby(lobby, id) end
-    if game and find_player(game, id) then
-        finish_game(game, "player disconnected", id)
+    local g=game
+    local p=g and find_player(g,id)
+    if not p then Menu.close(id,true); return end
+    if g.phase=="results" then
+        p.offline=true
+        Menu.close(id,true)
+        Font.clear(p,true)
+        if g.result_done then g.result_done(p,id) end
+        return
     end
+    if p.forfeit_pending then Menu.close(id,true); p.rejoining=nil; Font.clear(p,true); return end
+    if not p.offline then p.reconnect_left=Config.reconnect_seconds end
+    p.offline=true
+    p.rejoining=nil
+    pause_match(g,id)
+    log("P"..p.seat.." disconnected; waiting for reconnect")
 end)
 
 local function start_step(g, p, direction)
@@ -555,10 +685,10 @@ local function start_step(g, p, direction)
         Direction.diagonal_from_points(spaces[p.position], spaces[g.next_position]))
 end
 local function is_turn(g, p, phase)
-    return game == g and g.active == p and g.phase == phase
+    return game == g and not g.paused and g.active == p and g.phase == phase
 end
 -- Native results messages are acknowledged independently by each player.
-local function show_results(g, reason)
+show_results=function(g, reason)
     if game ~= g then return end
     Dialog.clear(g)
     Dialog.stop_turn(g)
@@ -580,15 +710,19 @@ local function show_results(g, reason)
         log(text)
     end
     g.results_remaining = #g.players
+    local acknowledged={}
+    g.result_done=function(p,disconnected_id)
+        if game~=g or g.phase~="results" or acknowledged[p] then return end
+        acknowledged[p]=true
+        Dialog.drop_player(g,p)
+        g.results_remaining=g.results_remaining-1
+        if g.results_remaining==0 then finish_game(g,reason,disconnected_id) end
+    end
     Visuals.show_results(g)
     local function send(p, index)
-        if game ~= g or g.phase ~= "results" then return end
-        if not in_area(p.player_id, BOARD) then
-            finish_game(g, "player unavailable during results"); return
-        end
-        if index > #messages then
-            g.results_remaining = g.results_remaining - 1
-            if g.results_remaining == 0 then finish_game(g, reason) end
+        if game ~= g or g.phase ~= "results" or acknowledged[p] then return end
+        if not in_area(p.player_id, BOARD) or index > #messages then
+            g.result_done(p)
             return
         end
         Dialog.notice(g,p,"RESULTS",messages[index],function()
@@ -599,12 +733,17 @@ local function show_results(g, reason)
     for _, p in ipairs(g.players) do send(p, 1) end
 end
 
-local function complete_turn(g, p)
+complete_turn=function(g, p)
     if game ~= g or g.active ~= p then return end
+    g.trade_wait=nil
     Dialog.clear(g)
     Dialog.stop_turn(g)
-    if p.bankrupt then show_results(g, "P" .. p.seat .. " IS BANKRUPT!"); return end
-    if Economy.complete_turn(g) then show_results(g, "ROUND LIMIT REACHED!"); return end
+    for _,member in ipairs(g.players) do
+        if member.bankrupt then show_results(g,"P"..member.seat.." IS BANKRUPT!"); return end
+    end
+    g.completed_turns=g.completed_turns+1
+    local _,wrapped=Recovery.next_index(g)
+    if wrapped and g.round>=g.round_limit then show_results(g,"ROUND LIMIT REACHED!"); return end
     -- Exactly one relocation at the boundary between completed turns.
     Visuals.shuffle_data(g)
     g.phase, g.elapsed = "landed", 0
@@ -671,7 +810,7 @@ local function landing_message(g, p, message)
     end)
 end
 
-local function resolve_landing(g, p)
+resolve_landing=function(g, p)
     local space = p.position
     local color=Mystery.color(g,space)
     if color then resolve_mystery(g,p,color); return end
@@ -785,6 +924,7 @@ local function execute_chip(g,p,chip,dir,back)
     end
     local function finish()
         if game~=g or g.active~=p then return end
+        if p.disqualified then complete_turn(g,p); return end
         g.phase="chip_message"
         for _,q in ipairs(g.players) do Net.track_with_player_camera(q.player_id,p.bot_id) end
         local remaining=#g.players
@@ -810,7 +950,7 @@ local function execute_chip(g,p,chip,dir,back)
         local push=table.remove(queue,1)
         if not push then finish(); return end
         local q=push.player
-        if q.bankrupt then push_next(); return end
+        if q.bankrupt or q.disqualified then push_next(); return end
         g.phase="chip_push"
         g.push_target=q
         g.push_remaining=push.steps
@@ -820,7 +960,7 @@ local function execute_chip(g,p,chip,dir,back)
         end
         g.push_done=function()
             local owner=g.owners[q.position]
-            if owner and owner~=q and not q.bankrupt then
+            if owner and owner~=q and not q.bankrupt and not q.disqualified then
                 local rent=Economy.pay_rent(g,q,q.position)
                 Visuals.update_money(q); Visuals.update_money(owner)
                 messages[#messages+1]="P"..q.seat.." PAID P"..owner.seat..
@@ -834,9 +974,10 @@ local function execute_chip(g,p,chip,dir,back)
     push_next()
 end
 
-local function open_player_turn(g,p,extra)
+open_player_turn=function(g,p,extra,remaining)
     if game ~= g or g.active~=p then return end
     g.phase = "question"
+    g.extra_turn=extra
     log("Round " .. g.round .. "/" .. g.round_limit .. ": P" .. p.seat ..
         " (" .. p.name .. "), space " .. p.position .. ", balance " .. p.money ..
         (extra and " (extra roll)" or ""))
@@ -844,6 +985,7 @@ local function open_player_turn(g,p,extra)
         if not is_turn(g,p,"question") then return end
         -- Invalidate every action from this decision window before rolling.
         g.decision_epoch=(g.decision_epoch or 0)+1
+        g.trade_wait=nil
         Dialog.clear(g)
         Dialog.stop_turn(g)
         Preview.clear(g)
@@ -890,7 +1032,7 @@ local function open_player_turn(g,p,extra)
     local function valid_decision()
         return is_turn(g,p,"question") and (g.decision_epoch or 0)==epoch
     end
-    Dialog.start_turn(g,Config.turn_seconds,function()
+    Dialog.start_turn(g,remaining or Config.turn_seconds,function()
         if valid_decision() then
             log("P"..p.seat.." turn timed out; automatic roll")
             roll()
@@ -904,7 +1046,7 @@ local function open_player_turn(g,p,extra)
                 {id="chip",text=p.chip and ("CHIP "..p.chip) or "NO CHIP",
                     enabled=p.chip~=nil and not p.chip_used},
                 {id="develop",text="PROPERTIES"},{id="trade",text="TRADE",enabled=#g.players>1},
-                {id="end",text="END GAME"}},
+                {id="end",text="FORFEIT GAME"}},
             on_confirm=function(choice)
                 if not valid_decision() then return end
                 if choice=="roll" then roll(); return end
@@ -927,9 +1069,9 @@ local function open_player_turn(g,p,extra)
                     if choice=="develop" then Actions.develop(ctx) else Actions.trade(ctx) end
                     return
                 end
-                Dialog.ask(g,p,"END GAME","END THIS GAME?",Config.confirm_seconds,function(response)
+                Dialog.ask(g,p,"FORFEIT GAME","LEAVE AND FORFEIT THIS MATCH?",Config.confirm_seconds,function(response)
                     if not valid_decision() then return end
-                    if response==1 then finish_game(g,"P"..p.seat.." ended test")
+                    if response==1 then forfeit_player(g,p)
                     else open_turn_menu() end
                 end)
             end,
@@ -940,9 +1082,15 @@ local function open_player_turn(g,p,extra)
     open_turn_menu()
 end
 
-local function next_turn(g)
+next_turn=function(g)
     if game ~= g then return end
-    g.turn = g.turn % #g.order + 1
+    local index,wrapped=Recovery.next_index(g)
+    if not index then finish_game(g,"no players remain"); return end
+    if wrapped then
+        if g.round>=g.round_limit then show_results(g,"ROUND LIMIT REACHED!"); return end
+        g.round=g.round+1
+    end
+    g.turn=index
     local p = g.order[g.turn]
     g.active = p
     for _, member in ipairs(g.players) do
@@ -957,11 +1105,201 @@ local function next_turn(g)
     open_player_turn(g,p,false)
 end
 
+-- Pause leaves all game state and committed transactions in place. Store
+-- the UI independently, so it can be redrawn under the new connection id.
+pause_match=function(g,disconnected_id)
+    if game~=g then return end
+    if not g.paused then
+        g.paused=true
+        g.pause_menus={}
+        g.paused_preview=g.attack_preview
+        Preview.clear(g)
+        VirusSelect.suspend(g,disconnected_id)
+        Dice.suspend(g,disconnected_id)
+        for _,p in ipairs(g.players) do
+            local disconnected=p.player_id==disconnected_id or p.offline
+            g.pause_menus[p]=Menu.suspend(p.player_id,disconnected)
+        end
+    end
+    for _,p in ipairs(g.players) do
+        if p.player_id==disconnected_id then
+            Font.clear(p,true)
+            p.timer_text,p.pause_text,p.pause_timer=nil,nil,nil
+        end
+    end
+    Visuals.show_pause(g)
+end
+
+local function release_player(g,p)
+    p.disqualified=true
+    p.forfeit_pending=nil
+    g.pause_menus[p]=nil
+    local released={}
+    for space,owner in pairs(g.owners) do
+        if owner==p then released[#released+1]=space end
+    end
+    for _,space in ipairs(released) do Visuals.release(g,space) end
+    if p.texture and g.virus_claims and g.virus_claims[p.texture]==p then
+        g.virus_claims[p.texture]=nil
+    end
+    local online=Net.is_player(p.player_id) and (not p.offline or p.rejoining)
+    Visuals.clear_pause(p,not online)
+    Menu.close(p.player_id,not online)
+    Visuals.clear_hud(p,not online)
+    p.selection=nil
+    remove_piece(p)
+    for i,member in ipairs(g.players) do
+        if member==p then table.remove(g.players,i); break end
+    end
+    if online then
+        Net.unlock_player_camera(p.player_id)
+        -- Keep an in-flight reconnect reservation until its transfer lands.
+        if p.rejoining and not in_area(p.player_id,BOARD) then
+            return_pending[p.player_id]=p
+            p.return_elapsed=0
+        elseif in_area(p.player_id,LOBBY) then Net.unlock_player_input(p.player_id)
+        else request_return(p) end
+    end
+    log("P"..p.seat.." forfeited; properties returned to bank")
+end
+
+local function restore_hud(g)
+    for _,p in ipairs(g.players) do
+        Visuals.clear_pause(p,false)
+        p.timer_text=nil
+        if g.hud_ready then
+            Font.allocate(p)
+            Visuals.update_money(p)
+            Visuals.show_modifier(p)
+            Visuals.show_chip(p)
+        else Font.clear(p,false) end
+    end
+    if g.hud_ready and g.active and not g.active.disqualified then
+        Visuals.show_turn(g,g.active)
+        if g.trade_wait and not g.trade_wait.b.disqualified then
+            Visuals.show_trade_wait(g.trade_wait.a,g.trade_wait.b)
+        end
+    end
+    local tracked=g.phase=="chip_push" and g.push_target or g.active
+    if not tracked or tracked.disqualified then tracked=g.players[1] end
+    if tracked and tracked.bot_id then
+        for _,p in ipairs(g.players) do Net.track_with_player_camera(p.player_id,tracked.bot_id) end
+    end
+end
+
+try_resume=function(g)
+    if game~=g or not g.paused or Recovery.waiting(g) then return end
+    local removed={}
+    for _,p in ipairs(g.players) do
+        if p.forfeit_pending then removed[#removed+1]=p end
+    end
+    for _,p in ipairs(removed) do release_player(g,p) end
+    local phase=g.phase
+    local menus,attack=g.pause_menus,g.paused_preview
+    g.paused,g.pause_menus,g.paused_preview=nil,nil,nil
+    if #g.players==0 then finish_game(g,"all players forfeited"); return end
+    restore_hud(g)
+    if #g.players==1 and #removed>0 then
+        VirusSelect.close_all(g)
+        Dice.clear(g)
+        Font.allocate(g.players[1])
+        if not in_area(g.players[1].player_id,BOARD) then
+            local winner=g.players[1]
+            finish_game(g,"last player remaining")
+            if in_area(winner.player_id,LOBBY) then
+                Net.message_player(winner.player_id,"YOU WIN! ALL OTHER PLAYERS FORFEITED.",MUG,MUG_ANIM)
+            end
+        else show_results(g,"ALL OTHER PLAYERS FORFEITED!") end
+        return
+    end
+
+    -- Selection, transfer and arrival have no active turn yet.
+    if phase=="transferring" then
+        for _,p in ipairs(g.players) do if not p.arrived then return end end
+        g.phase,g.elapsed="selecting",0
+        if not VirusSelect.start(g) then finish_game(g,"virus selection could not open") end
+        return
+    elseif phase=="selecting" then
+        if not VirusSelect.resume(g) then finish_game(g,"virus selection could not resume") end
+        return
+    elseif phase=="arriving" then return end
+
+    local active=g.active
+    if #removed>0 then
+        local moving=(phase=="chip_push" and g.push_target) or (phase=="moving" and active)
+        for _,p in ipairs(removed) do reflow_tile(g,p.position,moving) end
+        if moving and not moving.disqualified then
+            g.target=piece_point(g,moving,g.next_position)
+        end
+        if phase=="chip_push" then
+            -- Already committed attack damage stays committed. Finish surviving
+            -- forced movement; skip a removed target without charging it rent.
+            if g.push_target.disqualified then g.push_done() end
+            return
+        end
+        if active and active.disqualified then
+            Dice.clear(g)
+            Dialog.clear(g)
+            Dialog.stop_turn(g)
+            if phase=="landed" then return end -- turn already completed
+            complete_turn(g,active)
+            return
+        end
+        if phase=="question" then
+            -- A removed trade partner/target invalidates the whole action.
+            -- Keep the remaining turn budget, money and chip usage.
+            local remaining=g.turn_remaining
+            g.trade_wait=nil
+            g.decision_epoch=(g.decision_epoch or 0)+1
+            Dialog.clear(g)
+            open_player_turn(g,active,g.extra_turn,remaining)
+            return
+        end
+        if phase=="area_steal" and not g.owners[active.position] then
+            -- Property returned to the bank while the old offer was open.
+            Dialog.clear(g)
+            resolve_landing(g,active)
+            return
+        end
+        for _,p in ipairs(removed) do
+            if phase~="chip_message" then Dialog.drop_player(g,p) end
+        end
+    end
+    if phase=="dice_animation" then Dice.resume(g) end
+    if attack and #removed==0 then Preview.restore(g,attack) end
+    for _,p in ipairs(g.players) do
+        if not Menu.resume(p.player_id,menus[p]) then
+            finish_game(g,"could not restore player menu")
+            return
+        end
+    end
+    if phase=="chip_message" then
+        for _,p in ipairs(removed) do
+            if game~=g or g.phase~="chip_message" then break end
+            Dialog.default_player(g,p)
+        end
+    end
+    if game==g then Visuals.show_timer(g,Dialog.remaining(g)) end
+    log("Match resumed")
+end
+
+forfeit_player=function(g,p)
+    if game~=g or p.disqualified or p.forfeit_pending then return end
+    p.forfeit_pending=true
+    pause_match(g)
+    try_resume(g)
+end
+tick_recovery=function(g,dt)
+    Recovery.tick(g,dt)
+    if Recovery.waiting(g) then Visuals.show_pause(g)
+    else try_resume(g) end
+end
+
 Net:on("tick", function(event)
     local dt = event.delta_time
     -- Expire timers before queued Confirm callbacks on the same tick.
     local before=game
-    if before and Dialog.tick(before,dt) then
+    if before and not before.paused and Dialog.tick(before,dt) then
         if game==before then Visuals.show_timer(before,Dialog.remaining(before)) end
         return
     end
@@ -978,6 +1316,7 @@ Net:on("tick", function(event)
     end
     local g = game
     if not g then return end
+    if g.paused then tick_recovery(g,dt); return end
     Visuals.show_timer(g,Dialog.remaining(g))
     if g.phase == "transferring" then
         g.elapsed = g.elapsed + dt
@@ -997,6 +1336,7 @@ Net:on("tick", function(event)
         if g.elapsed >= ARRIVAL_SECONDS then
             for _,p in ipairs(g.players) do spawn_piece(g,p) end
             Visuals.begin(g)
+            g.hud_ready=true
             next_turn(g)
         end
     elseif g.phase == "dice_animation" then
@@ -1043,4 +1383,4 @@ Net:on("tick", function(event)
     end
 end)
 
-log("Phase 7C-1 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")
+log("Phase 7C-2 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")

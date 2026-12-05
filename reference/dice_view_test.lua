@@ -58,3 +58,18 @@ D.tick(g,C.dice_spin_seconds)
 assert(#sounds==4 and sounds[3].path==C.dice_stop_sfx)
 D.clear(g)
 print("Supplied animation, tint priority and sound hooks mock tests passed")
+
+-- A suspended animation retains its already chosen die and callback.
+local prior=done
+D.start(g,p,2,nil,2,false,function() done=done+1 end)
+D.tick(g,.3)
+D.suspend(g)
+assert(g.dice_view.die==2 and next(allocated)==nil and done==prior)
+p.player_id="p-rejoined"
+D.resume(g)
+assert(frames["p-rejoined"]=="ROLL_ANIMATION")
+D.tick(g,C.dice_spin_seconds)
+assert(frames["p-rejoined"]=="ROLL_2")
+D.tick(g,C.dice_hold_seconds)
+assert(done==prior+1 and next(allocated)==nil and next(labels)==nil)
+print("Dice resume mock test passed")
