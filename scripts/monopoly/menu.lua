@@ -6,6 +6,7 @@ local Enums = require("scripts/libs/enums")
 local M = {}
 local active = {}
 local PANEL = "/server/assets/ui/menu2.png"
+local LARGE_PANEL = "/server/assets/ui/menu1.png"
 local CURSOR = "/server/assets/ui/cursor.png"
 -- ONB uses a 480x320 native UI canvas (240x160 logical pixels at 2x).
 -- The 135x75 panel has a top-left origin, so center its scaled bounds.
@@ -22,6 +23,7 @@ local function enabled(row) return row and row.enabled ~= false end
 
 function M.preload(id)
     UI.preload(id, PANEL)
+    UI.preload(id, LARGE_PANEL)
     UI.preload(id, CURSOR)
 end
 
@@ -40,24 +42,47 @@ local function cursor_changed(s)
         if not ok then print("[MonopolyEXE] Menu cursor callback failed: "..tostring(err)) end
     end
 end
+local function row_signature(row)
+    if not row then return "" end
+    local tint,right=row.tint or {},row.right_tint or {}
+    return table.concat({tostring(row.text),tostring(row.right or ""),
+        tostring(row.enabled),tostring(row.info),tostring(tint.r),tostring(tint.g),
+        tostring(tint.b),tostring(tint.color_mode),tostring(right.r),
+        tostring(right.g),tostring(right.b),tostring(right.color_mode)}, "|")
+end
 local function draw_rows(s)
     local ok = true
-    for i=1,4 do
+    s.drawn_rows=s.drawn_rows or {}
+    for i=1,s.visible do
         local row = s.rows[s.top+i-1]
         local line = "menu_row_" .. i
-        if row then
-            local tint = enabled(row) and (row.tint or ROW) or {r=140,g=140,b=140,color_mode=2}
-            local k=s.scale/PANEL_SCALE
-            if not Font.draw(s.font,line,tostring(row.text):sub(1,20),
-                s.x+math.floor(26*k),s.y+math.floor((32+(i-1)*26)*k),
-                s.text_scale,{z=Z+1,tint=tint}) then ok=false end
-        else Font.erase(s.font,line,false) end
+        local right_line = "menu_right_" .. i
+        local signature=row_signature(row)
+        if s.drawn_rows[i]~=signature then
+            local drawn=true
+            if row then
+                local tint = (enabled(row) or row.info) and (row.tint or ROW)
+                    or {r=140,g=140,b=140,color_mode=2}
+                local k=s.scale/PANEL_SCALE
+                local y=s.y+math.floor((32+(i-1)*26)*k)
+                local right=s.large and row.right and tostring(row.right):sub(1,6)
+                if not Font.draw(s.font,line,tostring(row.text):sub(1,right and 16 or 20),
+                    s.x+math.floor(26*k),y,s.text_scale,{z=Z+1,tint=tint}) then drawn=false end
+                if right then
+                    -- Right-align the status column inside the large panel.
+                    local rx=s.x+270-math.floor(#right*7*s.text_scale)
+                    if not Font.draw(s.font,right_line,right,rx,y,s.text_scale,
+                        {z=Z+1,tint=row.right_tint or tint}) then drawn=false end
+                else Font.erase(s.font,right_line,false) end
+            else Font.erase(s.font,line,false); Font.erase(s.font,right_line,false) end
+            if drawn then s.drawn_rows[i]=signature else ok=false end
+        end
     end
     return ok
 end
 local function draw(s)
     local k=s.scale/PANEL_SCALE
-    if not UI.draw(s,"panel",PANEL,{x=s.x,y=s.y,z=Z,sx=s.scale,sy=s.scale}) then return false end
+    if not UI.draw(s,"panel",s.large and LARGE_PANEL or PANEL,{x=s.x,y=s.y,z=Z,sx=s.scale,sy=s.scale}) then return false end
     if not Font.draw(s.font,"menu_title",s.title:sub(1,18),
         s.x+math.floor(34*k),s.y+math.floor(2*k),s.text_scale,{z=Z+1,tint=TITLE}) then
         return false
@@ -74,7 +99,10 @@ function M.close(id, disconnected)
         if s.owns_font then Font.clear(s.font,disconnected)
         else
             Font.erase(s.font,"menu_title",disconnected)
-            for i=1,4 do Font.erase(s.font,"menu_row_"..i,disconnected) end
+            for i=1,s.visible do
+                Font.erase(s.font,"menu_row_"..i,disconnected)
+                Font.erase(s.font,"menu_right_"..i,disconnected)
+            end
         end
         s.cleaned=true
     end
@@ -85,12 +113,17 @@ function M.open(id, spec)
     local index
     for i,row in ipairs(spec.rows or {}) do if enabled(row) then index=i; break end end
     if not index then return false end
+    local visible=spec.large and 8 or 4
     local s={player_id=id,title=spec.title or "MENU",rows=spec.rows,index=index,
-        top=math.max(1,index-3),on_confirm=spec.on_confirm,on_cancel=spec.on_cancel,
+        top=math.max(1,index-visible+1),on_confirm=spec.on_confirm,on_cancel=spec.on_cancel,
+        visible=visible,large=spec.large,live=spec.live,
         font=spec.font_owner or {player_id=id}, owns_font=not spec.font_owner,
         arm=ARM_SECONDS,on_cursor_change=spec.on_cursor_change,
         x=X,y=Y,scale=PANEL_SCALE,text_scale=1.5}
-    if spec.property_preview then
+    if spec.large then
+        s.x=math.floor((SCREEN_W-142*PANEL_SCALE)/2)
+        s.y=math.floor((SCREEN_H-126*PANEL_SCALE)/2)
+    elseif spec.property_preview then
         s.scale,s.text_scale=1.5,1.25
         s.x=math.floor(SCREEN_W-PANEL_W*s.scale-8)
         s.y=math.floor((SCREEN_H-PANEL_H*s.scale)/2)
@@ -98,6 +131,33 @@ function M.open(id, spec)
     active[id]=s
     if not Font.allocate(s.font) or not draw(s) then M.close(id,false); return false end
     cursor_changed(s)
+    return true
+end
+
+-- Live lobby row replacement preserves the cursor ID when possible and
+-- redraws only changed text; no allocation churn or idle sprite packets.
+function M.set_rows(id,rows)
+    local s=active[id]
+    if not s or s.pending then return false end
+    local old_id=s.rows[s.index].id
+    local index,first
+    for i,row in ipairs(rows) do
+        if enabled(row) then
+            first=first or i
+            if row.id==old_id then index=i end
+        end
+    end
+    if not first then return false end
+    local old_index,old_top=s.index,s.top
+    s.rows,s.index=rows,index or first
+    s.top=math.max(1,math.min(s.top,#rows-s.visible+1))
+    if s.index<s.top then s.top=s.index
+    elseif s.index>=s.top+s.visible then s.top=s.index-s.visible+1 end
+    if not draw_rows(s) then return false end
+    if old_index~=s.index or old_top~=s.top then
+        if not cursor(s) then return false end
+    end
+    if s.rows[s.index].id~=old_id then cursor_changed(s) end
     return true
 end
 
@@ -109,7 +169,7 @@ local function move(s,dir)
     end
     if old==s.index then return end
     if s.index<s.top then s.top=s.index
-    elseif s.index>s.top+3 then s.top=s.index-3 end
+    elseif s.index>=s.top+s.visible then s.top=s.index-s.visible+1 end
     if s.top~=old_top then draw_rows(s) end
     cursor(s)
     cursor_changed(s)
@@ -123,13 +183,24 @@ local function select_row(s,cancel)
     local row=s.rows[s.index]
     -- Inspection rows remain navigable but Confirm must not close the menu.
     if not cancel and (not enabled(row) or row.inspect_only) then return end
+    -- Live menus have synchronous callbacks only: selection does not tear
+    -- down/reallocate the panel. Keep native dialogue callers on old path.
+    if s.live then
+        local callback=cancel and s.on_cancel or s.on_confirm
+        s.arm=SELECT_SECONDS
+        if callback then callback(row.id) end
+        return
+    end
     s.pending={callback=cancel and s.on_cancel or s.on_confirm, value=row.id}
     s.delay=SELECT_SECONDS
     UI.clear(s,false)
     if s.owns_font then Font.clear(s.font,false)
     else
         Font.erase(s.font,"menu_title",false)
-        for i=1,4 do Font.erase(s.font,"menu_row_"..i,false) end
+        for i=1,s.visible do
+            Font.erase(s.font,"menu_row_"..i,false)
+            Font.erase(s.font,"menu_right_"..i,false)
+        end
     end
     s.cleaned=true
 end

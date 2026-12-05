@@ -9,6 +9,7 @@ local Mystery = require("scripts/monopoly/mystery")
 local Chips = require("scripts/monopoly/chips")
 local Preview = require("scripts/monopoly/attack_preview")
 local ChipMenu = require("scripts/monopoly/chip_menu")
+local LobbyView = require("scripts/monopoly/lobby_view")
 
 local LOBBY, BOARD = "default", "Table1"
 local MIN_PLAYERS, MAX_PLAYERS = Config.min_players, Config.max_players
@@ -212,8 +213,15 @@ local function start_match(l, id, round_limit)
     for _, p in ipairs(l.players) do
         -- The host has just answered the start question. Its response callback
         -- may run before the engine clears the busy flag, as in Phase 1.
-        if prompts[p.player_id] or not in_area(p.player_id, LOBBY) or
-            (p.player_id ~= id and Net.is_player_busy(p.player_id)) then return false end
+        local token=prompts[p.player_id]
+        if not in_area(p.player_id, LOBBY) then return false end
+        -- An open live lobby is safe to transfer from, but not a confirmation
+        -- submenu or another native widget. Closed-menu players must be free.
+        if token then
+            if not token.live or token.mode~="lobby" or Net.is_player_in_widget(p.player_id) then
+                return false
+            end
+        elseif p.player_id~=id and Net.is_player_busy(p.player_id) then return false end
     end
     local g = {players=l.players, order={}, phase="transferring", elapsed=0, turn=0,
         round_limit=round_limit}
@@ -238,6 +246,19 @@ local function start_match(l, id, round_limit)
         local j = math.random(i)
         g.order[i], g.order[j] = g.order[j], g.order[i]
     end
+    -- Close every live lobby viewer before transfer. Participants retain the
+    -- existing input lock; nonparticipants regain control immediately.
+    local viewers={}
+    for pid,token in pairs(prompts) do
+        if token.live then viewers[#viewers+1]=pid end
+    end
+    for _,pid in ipairs(viewers) do
+        local token=prompts[pid]
+        if find_player(l,pid) then
+            prompts[pid]=nil
+            Menu.close(pid,false)
+        else finish_menu(pid,token) end
+    end
     lobby, game = nil, g
     local order = {}
     for _, p in ipairs(g.order) do order[#order+1] = "P" .. p.seat end
@@ -259,11 +280,105 @@ Net:on("player_join", function(event)
     Net.provide_asset_for_player(event.player_id, MYSTERY_SFX)
 end)
 
+-- WCity tournament-style live lobby: roster + actions, with no chained
+-- question_player dialogs. The original lobby remains a config fallback.
+local function lobby_rows(id)
+    return LobbyView.rows(lobby,id,MIN_PLAYERS,MAX_PLAYERS,
+        lobby and lobby.round_limit or Config.round_options[2] or Config.round_options[1],
+        game~=nil or next(return_pending)~=nil)
+end
+local function refresh_lobby_views()
+    local viewers={}
+    for id,token in pairs(prompts) do
+        if token.live and token.mode=="lobby" then viewers[#viewers+1]=id end
+    end
+    for _,id in ipairs(viewers) do
+        local token=prompts[id]
+        if token and token.live then
+            if not in_area(id,LOBBY) then finish_menu(id,token)
+            else
+                local rows=lobby_rows(id)
+                local signature=LobbyView.signature(rows)
+                if signature~=token.signature then
+                    if Menu.set_rows(id,rows) then token.signature=signature
+                    else finish_menu(id,token) end
+                end
+            end
+        end
+    end
+end
+
+local function open_live_lobby(id,token)
+    if prompts[id]~=token or not in_area(id,LOBBY) then finish_menu(id,token); return end
+    token.live=true
+    token.mode="lobby"
+    local rows=lobby_rows(id)
+    token.signature=LobbyView.signature(rows)
+    local function back()
+        if prompts[id]==token then open_live_lobby(id,token) end
+    end
+    local function confirm_lobby(title,callback)
+        token.mode="confirm"
+        local opened=Menu.open(id,{title=title,live=true,
+            rows={{id="no",text="NO"},{id="yes",text="YES"}},
+            on_confirm=function(choice)
+                if prompts[id]~=token or not in_area(id,LOBBY) then return end
+                if choice=="yes" then callback() end
+                back()
+                refresh_lobby_views()
+            end,
+            on_cancel=back})
+        if not opened then finish_menu(id,token) end
+    end
+    local function choose(choice)
+        if prompts[id]~=token or not in_area(id,LOBBY) then return end
+        if choice=="exit" then finish_menu(id,token); return end
+        if game or next(return_pending) then refresh_lobby_views(); return end
+        local l=lobby
+        local member=l and find_player(l,id)
+        if choice=="host" and not l then
+            lobby={host=id,players={},round_limit=Config.round_options[2] or Config.round_options[1]}
+            register(lobby,id,true)
+        elseif choice=="join" and l and not member and #l.players<MAX_PLAYERS then
+            register(l,id,false)
+        elseif choice=="ready" and member and l.host~=id then
+            member.ready=not member.ready
+            log(member.name.." ready: "..tostring(member.ready))
+        elseif choice=="rounds" and member and l.host==id then
+            l.round_limit=LobbyView.next_round(l.round_limit,Config.round_options)
+        elseif choice=="start" and member and l.host==id then
+            if start_match(l,id,l.round_limit) then return end
+            -- Stay in the live view and explain failure without native widgets.
+            token.mode="notice"
+            if not Menu.open(id,{title="CANNOT START",live=true,
+                rows={{id="reason",text="PLAYERS NOT FREE",enabled=false,info=true},
+                    {id="back",text="BACK"}},
+                on_confirm=back,on_cancel=back}) then finish_menu(id,token) end
+            return
+        elseif choice=="cancel_lobby" and member and l.host==id then
+            confirm_lobby("CANCEL LOBBY",function()
+                if lobby==l and l.host==id then lobby=nil; log("Host cancelled lobby") end
+            end)
+            return
+        elseif choice=="leave" and member and l.host~=id then
+            confirm_lobby("LEAVE LOBBY",function()
+                if lobby==l then leave_lobby(l,id) end
+            end)
+            return
+        end
+        refresh_lobby_views()
+    end
+    if not Menu.open(id,{title="TABLE 1",rows=rows,large=true,live=true,
+        on_confirm=choose,on_cancel=function() finish_menu(id,token) end}) then
+        finish_menu(id,token)
+    end
+end
+
 Net:on("actor_interaction", function(event)
     if event.actor_id ~= host_id or event.button ~= 0 then return end
     local id = event.player_id
     if not in_area(id, LOBBY) or prompts[id] or return_pending[id] then return end
-    if game or next(return_pending) then
+    if not Config.use_custom_menus and (game or next(return_pending)) then
         Net.message_player(id, "TABLE 1 IS CURRENTLY IN USE!", MUG, MUG_ANIM)
         return
     end
@@ -271,6 +386,7 @@ Net:on("actor_interaction", function(event)
     prompts[id] = token
     Net.lock_player_input(id)
     Net.set_bot_direction(host_id, Direction.diagonal_from_points(spawn, Net.get_player_position(id)))
+    if Config.use_custom_menus then open_live_lobby(id,token); return end
     local l = lobby
     if not l then
         ask_menu(id, token, "HOST A NEW GAME AT TABLE 1?", function(yes)
@@ -842,6 +958,7 @@ end
 Net:on("tick", function(event)
     local dt = event.delta_time
     Menu.tick(dt)
+    refresh_lobby_views()
     for id, p in pairs(return_pending) do
         p.return_elapsed = p.return_elapsed + dt
         if p.return_elapsed >= TRANSFER_TIMEOUT then

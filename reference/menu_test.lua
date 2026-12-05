@@ -94,3 +94,30 @@ Menu.tick(.3)
 assert(decision=="accept")
 assert(next(objects)==nil and next(sprites)==nil)
 print("Offer inspection mock test passed")
+
+-- Live large-menu refresh must retain cursor and not reallocate the panel.
+local rows_live={{id="name",text="PLAYER ONE",right="HOST",enabled=false,info=true},
+    {id="ready",text="SET READY"},{id="exit",text="EXIT"}}
+local count=0
+assert(Menu.open("live",{title="TABLE 1",large=true,live=true,rows=rows_live,
+    on_confirm=function(id) picked=id; count=count+1 end}))
+Menu.tick(.3)
+press("live","Confirm")
+eq(picked,"ready")
+eq(count,1)
+assert(next(sprites))
+assert(Menu.set_rows("live",{{id="name",text="PLAYER TWO",right="READY",enabled=false},
+    {id="ready",text="SET NOT READY"},{id="exit",text="EXIT"}}))
+Menu.tick(.2)
+press("live","Confirm")
+eq(picked,"ready")
+eq(count,2)
+assert(Menu.set_rows("live",{{id="name",text="PLAYER TWO",right="WAIT",enabled=false},
+    {id="ready",text="SET READY",enabled=false},{id="exit",text="EXIT"}}))
+Menu.tick(.2)
+press("live","Confirm")
+eq(picked,"exit")
+Menu.close("live",false)
+eq(next(objects),nil)
+eq(next(sprites),nil)
+print("Live menu mock tests passed")
