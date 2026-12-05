@@ -90,6 +90,17 @@ local function refresh(g)
         if not draw(g,p) then g.selection_error=true end
     end
 end
+local function reopen(g,p)
+    local s=p.selection
+    s.player_id=p.player_id
+    s.last_second=nil
+    s.arm=.25
+    if not Font.allocate(p) or not UI.draw(s,"virus_select_panel",PANEL,
+        {x=94,y=73,z=Z,sx=3,sy=3}) then return false end
+    return write(p,"controls1","LEFT RIGHT VIRUS",155,255,1,WHITE)
+        and write(p,"controls2","UP DOWN COLOR",166,270,1,WHITE)
+        and draw(g,p) and timer(g,p,math.ceil(g.selection_remaining))
+end
 function S.start(g)
     active=g
     g.virus_claims={}
@@ -97,11 +108,24 @@ function S.start(g)
     for _,p in ipairs(g.players) do
         p.selected_virus=nil
         p.selection={player_id=p.player_id,family=1,variant=p.seat,arm=.25}
-        if not Font.allocate(p) or not UI.draw(p.selection,"virus_select_panel",PANEL,
-            {x=94,y=73,z=Z,sx=3,sy=3}) then return false end
-        if not write(p,"controls1","LEFT RIGHT VIRUS",155,255,1,WHITE)
-            or not write(p,"controls2","UP DOWN COLOR",166,270,1,WHITE)
-            or not draw(g,p) or not timer(g,p,math.ceil(g.selection_remaining)) then return false end
+        if not reopen(g,p) then return false end
+    end
+    return true
+end
+function S.suspend(g,disconnected_id)
+    for _,p in ipairs(g.players) do
+        if p.selection then
+            local disconnected=p.player_id==disconnected_id or not Net.is_player(p.player_id)
+            erase_preview(p.selection,disconnected)
+            UI.clear(p.selection,disconnected)
+            Font.clear(p,disconnected)
+        end
+    end
+end
+function S.resume(g)
+    active=g
+    for _,p in ipairs(g.players) do
+        if not reopen(g,p) then return false end
     end
     return true
 end
@@ -146,7 +170,7 @@ function S.tick(g,dt)
 end
 Net:on("virtual_input",function(event)
     local g=active
-    if not g or g.phase~="selecting" or g.selection_error then return end
+    if not g or g.paused or g.phase~="selecting" or g.selection_error then return end
     local p
     for _,member in ipairs(g.players) do
         if member.player_id==event.player_id then p=member; break end

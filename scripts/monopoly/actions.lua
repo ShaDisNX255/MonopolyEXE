@@ -23,10 +23,9 @@ local function preview(ctx,row)
     local point=row.space and ctx.spaces[row.space]
     if not point then restore_preview(ctx); return end
     local id=ctx.p.player_id
-    if not ctx.preview then
-        Net.track_with_player_camera(id)
-        ctx.preview=true
-    end
+    -- Reconnecting clients may have a newly restored tracking camera.
+    Net.track_with_player_camera(id)
+    ctx.preview=true
     -- Immediate move avoids queuing slides when quickly scrolling a list.
     Net.move_player_camera(id,point.x,point.y,point.z,0)
 end

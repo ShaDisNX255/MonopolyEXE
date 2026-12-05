@@ -66,6 +66,7 @@ end
 function D.notice(g,p,title,text,callback)
     local lines=wrap(text)
     local function page(first)
+        if p.disqualified then callback(); return end
         local last=math.min(#lines,first+6)
         local rows=info_rows(lines,first,last)
         rows[#rows+1]={id="continue",text="CONTINUE"}
@@ -75,6 +76,16 @@ function D.notice(g,p,title,text,callback)
             end)
     end
     page(1)
+end
+-- Retire a removed observer's pending acknowledgement exactly once.
+function D.default_player(g,p)
+    local token=windows(g)[p]
+    if not token then return end
+    windows(g)[p]=nil
+    token.callback(token.default)
+end
+function D.drop_player(g,p)
+    windows(g)[p]=nil
 end
 function D.clear(g,disconnected_id)
     -- Invalidate all callbacks first, including any queued menu Confirm.

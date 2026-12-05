@@ -1,0 +1,42 @@
+-- Lobby rule guide. Topic text describes the current rules rather than
+-- traditional Monopoly rules that are not implemented in MonopolyEXE.
+local R={}
+R.topics={
+    {title="GETTING STARTED",pages={
+        "Welcome to MonopolyEXE! Talk to the Mr. Prog to host or join a game for 2 to 4 players.",
+        "Everyone must be ready. The host chooses 10, 15 or 25 rounds. Pick a virus and color before the match starts.",
+        "Everyone starts with 1500 Zenny. Turn order is random. On your turn, use the menu to roll, use a chip, manage properties or trade.",
+    }},
+    {title="MOVEMENT AND MONEY",pages={
+        "Roll a die to advance 1 to 6 spaces. Passing START gives you 250 Zenny. Landing on an empty corner has no extra effect.",
+        "A turn decision lasts 60 seconds. If you run out of time, you automatically roll. Purchase and trade offers have their own shorter timers.",
+    }},
+    {title="PROPERTIES",pages={
+        "Land on an unowned property to buy it, if you have enough Zenny. If you decline or time out, it remains available.",
+        "Land on another player's property and you must pay rent. Owning both properties of the same color doubles their base rent.",
+        "Own a full color set to develop its properties through the Properties menu. Each upgrade costs half the property price, rounded up to 50Z.",
+        "A Mr. Prog raises rent to three times base rent. A normal Navi raises it to four times. Existing developments stay with traded properties.",
+    }},
+    {title="TRADING",pages={
+        "On your turn, use Trade to buy or sell a property, or exchange one property for another. You may add Zenny to a swap.",
+        "Use left and right to set Zenny in steps of 50. Confirm the offer. The other player has up to 20 seconds to accept or decline.",
+    }},
+    {title="MYSTERY DATA",pages={
+        "Green and blue Mystery Data give Zenny, Battle Chips or special effects. Blue data generally has better rewards. Green data may be corrupted.",
+        "HPMemory adds 2 to your next roll. BugFrag limits your next roll to 1 through 3. FullEnergy gives you another roll this turn.",
+        "You can hold one Battle Chip. If you find another, choose whether to replace it. The blue Mystery Data changes position between completed turns.",
+    }},
+    {title="BATTLE CHIPS",pages={
+        "Use one Battle Chip per turn. Attack chips make opponents lose Zenny, and some push or slow them. Check the marked tiles before confirming.",
+        "Barrier absorbs up to 50Z of one attack and blocks its push. Invis protects you for the next two own-turn cycles, but blocks new chip rewards. AntiDmg counters an attack for 100Z.",
+        "NorthWind removes opponents' defenses. FullCust lets you reroll after rolling. AreaSteal can take an opponent's property instead of paying rent.",
+        "Forced movement from a chip does not grant START or Mystery Data rewards. If pushed onto an opponent's property, you must pay rent.",
+    }},
+    {title="WINNING AND LEAVING",pages={
+        "The match ends when someone cannot pay what they owe or the chosen round limit is reached. The player with the highest net worth wins; bankrupt players rank last.",
+        "Net worth includes cash, property purchase prices and development investments. Equal net worth can result in a tie.",
+        "If a player disconnects, the match pauses for up to 60 seconds while they reconnect. A player who fails to return forfeits and their properties return to the bank.",
+        "You can forfeit from your turn menu. If only one player remains, that player wins. Please do not leave a match just because you are losing!",
+    }},
+}
+return R

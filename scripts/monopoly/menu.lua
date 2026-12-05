@@ -114,6 +114,28 @@ function M.close(id, disconnected)
     end
 end
 
+-- Suspend a menu without losing its cursor, data or closures. Queued
+-- selections are discarded; the player must confirm again after reconnect.
+function M.suspend(id,disconnected)
+    local s=active[id]
+    if not s then return nil end
+    M.close(id,disconnected)
+    s.pending,s.delay=nil,nil
+    return s
+end
+function M.resume(id,s)
+    if not s then return true end
+    M.close(id,false)
+    s.player_id=id
+    if s.owns_font then s.font={player_id=id} end
+    s.cleaned,s.drawn_rows,s.pending,s.delay=nil,nil,nil,nil
+    s.arm=ARM_SECONDS
+    active[id]=s
+    if not Font.allocate(s.font) or not draw(s) then M.close(id,false); return false end
+    cursor_changed(s)
+    return true
+end
+
 function M.open(id, spec)
     M.close(id,false)
     local index

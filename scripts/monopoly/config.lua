@@ -1,5 +1,5 @@
 -- Provisional playtest balance; all currency amounts are multiples of 50Z.
-local C = {min_players=1, max_players=4, starting_money=1500, start_reward=250,
+local C = {min_players=2, max_players=4, starting_money=1500, start_reward=250,
     round_options={10,15,25}, use_custom_menus=true}
 -- Board-space IDs are stable; names are the player-facing area labels.
 C.properties = {
@@ -92,6 +92,7 @@ C.test_start_chips={}
 C.test_start_positions={}
 -- Character selection shares one server-tick countdown across participants.
 C.selection_seconds=60
+C.reconnect_seconds=60
 -- All match deadlines use server tick delta, not wall clock.
 C.turn_seconds=60
 C.purchase_seconds=15
