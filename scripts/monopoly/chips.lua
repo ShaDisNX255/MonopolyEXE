@@ -1,0 +1,121 @@
+-- Pure board-chip rules. Attack preview and execution use the same plan.
+local C=require("scripts/monopoly/config")
+local B={}
+local SIZE=20
+function B.wrap(n) return (n-1)%SIZE+1 end
+local function corner(n) return (n-1)%5==0 end
+local function occupants(g,p,space)
+    local hit={}
+    for _,q in ipairs(g.players) do
+        if q~=p and not q.bankrupt and q.position==space then hit[#hit+1]=q end
+    end
+    return hit
+end
+function B.plan(g,p,chip,dir)
+    local info=assert(C.chips[chip])
+    local path,hit,hit_tiles={},{},{}
+    local function visit(space)
+        path[#path+1]=space
+        local targets=occupants(g,p,space)
+        if #targets>0 then
+            hit_tiles[space]=true
+            for _,q in ipairs(targets) do hit[#hit+1]=q end
+        end
+        return #targets>0
+    end
+    if info.range=="bomb" then visit(B.wrap(p.position+3))
+    elseif info.range=="sword" or info.range=="longsword" then
+        for n=1,info.range=="sword" and 1 or 2 do visit(B.wrap(p.position+n*dir)) end
+    elseif info.range=="line" then
+        -- Other pieces sharing the shooter's square are the closest targets.
+        if #occupants(g,p,p.position)>0 then visit(p.position)
+        else
+            for n=1,5 do
+                local space=B.wrap(p.position+n*dir)
+                if visit(space) or corner(space) then break end
+            end
+        end
+    elseif info.range=="row" then
+        -- At a corner, direction selects one of its two sides.
+        -- At an interior tile either direction identifies the same entire side.
+        local start=p.position
+        if corner(start) then
+            if dir==-1 then start=B.wrap(start-5) end
+        else start=start-(start-1)%5 end
+        for n=0,5 do
+            local space=B.wrap(start+n)
+            if space~=p.position or #occupants(g,p,space)>0 then visit(space) end
+        end
+    end
+    return {path=path,targets=hit,hit_tiles=hit_tiles}
+end
+function B.aims(p,chip)
+    local range=C.chips[chip].range
+    if range=="bomb" or (range=="row" and not corner(p.position)) then return {1} end
+    return {1,-1}
+end
+function B.begin(p)
+    p.chip,p.shield=nil,nil
+    p.invis_remaining=0
+    p.chip_used=false
+end
+function B.begin_turn(p)
+    p.chip_used=false
+    if p.invis_remaining>0 then
+        p.invis_remaining=p.invis_remaining-1
+        if p.invis_remaining==0 and p.shield=="invis" then p.shield=nil end
+    end
+end
+function B.can_use(p,chip)
+    return not p.bankrupt and not p.chip_used and p.chip==chip and C.chips[chip]~=nil
+end
+function B.consume(p,chip)
+    if not B.can_use(p,chip) then return false end
+    p.chip=nil; p.chip_used=true
+    return true
+end
+function B.choose(color,random)
+    local pool=assert(C.chip_rewards[color])
+    local total=0
+    for _,r in ipairs(pool) do total=total+r.weight end
+    local n=(random or math.random)(1,total)
+    for _,r in ipairs(pool) do n=n-r.weight; if n<=0 then return r.chip end end
+end
+function B.can_receive(p) return p.shield~="invis" end
+function B.defend(p,chip)
+    local shield=C.chips[chip].shield
+    if not shield or not B.consume(p,chip) then return false end
+    p.shield=shield
+    p.invis_remaining=shield=="invis" and C.invis_turns or 0
+    return true
+end
+function B.clear_shield(p) p.shield=nil; p.invis_remaining=0 end
+function B.damage(p,amount)
+    local lost=math.min(p.money,amount)
+    p.money=p.money-lost
+    if lost<amount then p.bankrupt=true end
+    return lost
+end
+-- Signed displacement: negative means backward around the board.
+-- A shared-square target follows the selected firing direction as well.
+function B.hit(a,b,info,dir)
+    local result={lost=0,push=0,counter=0}
+    if b.shield=="invis" then result.block="INVIS"; return result end
+    if b.shield=="antidmg" then
+        B.clear_shield(b)
+        result.block="ANTIDMG"
+        result.counter=B.damage(a,C.antidmg_counter)
+        return result
+    end
+    local amount=info.damage
+    if b.shield=="barrier" then
+        B.clear_shield(b)
+        result.block="BARRIER"
+        amount=math.max(0,amount-C.barrier_reduction)
+    else result.push=(info.push or 0)*(dir==-1 and -1 or 1) end
+    result.lost=B.damage(b,amount)
+    if b.bankrupt then result.push=0 end
+    if info.slow and not b.bankrupt then b.roll_modifier="bugfrag"; result.slow=true end
+    return result
+end
+return B

@@ -1,4 +1,4 @@
--- MonopolyEXE Phase 5: Mystery Data rewards.
+-- MonopolyEXE Phase 6: Battle Chips.
 local Direction = require("scripts/libs/direction")
 local Visuals = require("scripts/monopoly/visuals")
 local Config = require("scripts/monopoly/config")
@@ -6,6 +6,9 @@ local Economy = require("scripts/monopoly/economy")
 local Menu = require("scripts/monopoly/menu")
 local Actions = require("scripts/monopoly/actions")
 local Mystery = require("scripts/monopoly/mystery")
+local Chips = require("scripts/monopoly/chips")
+local Preview = require("scripts/monopoly/attack_preview")
+local ChipMenu = require("scripts/monopoly/chip_menu")
 
 local LOBBY, BOARD = "default", "Table1"
 local MIN_PLAYERS, MAX_PLAYERS = Config.min_players, Config.max_players
@@ -172,6 +175,7 @@ local function finish_game(g, reason, disconnected_id)
     if game ~= g or g.phase == "ending" then return end
     g.phase = "ending" -- invalidate all old turn callbacks immediately
     log("Ending match: " .. reason)
+    Preview.clear(g)
     for _, p in ipairs(g.players) do
         local disconnected = p.player_id == disconnected_id or not Net.is_player(p.player_id)
         Menu.close(p.player_id, disconnected)
@@ -216,7 +220,15 @@ local function start_match(l, id, round_limit)
     Economy.begin(g)
     local pool = {table.unpack(TEXTURES)}
     for seat, p in ipairs(g.players) do
-        p.seat, p.position = seat, 1
+        Chips.begin(p)
+        p.seat, p.position = seat, Config.test_start_positions[seat] or 1
+        assert(p.position%1==0 and p.position>=1 and p.position<=SPACE_COUNT,
+            "Invalid test start space")
+        local test_chip=Config.test_start_chips[seat]
+        if test_chip then
+            assert(Config.chips[test_chip],"Invalid test start chip")
+            p.chip=test_chip
+        end
         p.texture = table.remove(pool, math.random(#pool))
         p.lobby_position = copy_pos(Net.get_player_position(p.player_id))
         p.lobby_direction = Net.get_player_direction(p.player_id)
@@ -366,16 +378,16 @@ Net:on("actor_interaction", function(event)
 end)
 
 local function spawn_piece(g, p)
-    local point = piece_point(g, p, 1)
+    local point = piece_point(g, p, p.position)
     p.bot_id = Net.create_bot({
         name="", area_id=BOARD, texture_path=VIRUS_PATH .. p.texture,
         animation_path=VIRUS_PATH .. "overworld.animation",
         x=point.x, y=point.y, z=point.z,
-        direction=Direction.diagonal_from_points(point, piece_point(g, p, 2)),
+        direction=Direction.diagonal_from_points(spaces[p.position],spaces[Chips.wrap(p.position+1)]),
         warp_in=false, solid=false,
     })
     log("P" .. p.seat .. " (" .. p.name .. ") spawned " .. p.texture ..
-        " at space 1 (bot " .. tostring(p.bot_id) .. ")")
+        " at space " .. p.position .. " (bot " .. tostring(p.bot_id) .. ")")
 end
 
 Net:on("player_area_transfer", function(event)
@@ -415,10 +427,11 @@ Net:on("player_disconnect", function(event)
     end
 end)
 
-local function start_step(g, p)
+local function start_step(g, p, direction)
+    -- Normal rolls advance; forced movement follows the selected attack direction.
     -- Start at the actual bot position to avoid jumping when leaving a group.
     g.from = copy_pos(Net.get_bot_position(p.bot_id))
-    g.next_position = p.position % SPACE_COUNT + 1
+    g.next_position = Chips.wrap(p.position + (direction or 1))
     g.target = piece_point(g, p, g.next_position)
     g.elapsed = 0
     Net.set_bot_direction(p.bot_id,
@@ -483,6 +496,40 @@ local function resolve_mystery(g,p,color)
         if not is_turn(g,p,"mystery_access") then return end
         if response==nil then finish_game(g,"mystery dialogue ended"); return end
         local reward=Mystery.choose(color)
+        if reward.kind=="chip" then
+            if not Config.use_custom_menus or not Chips.can_receive(p) then
+                reward={kind="money",amount=Config.blocked_chip_cash[color]}
+            else
+                local chip=Chips.choose(color)
+                g.phase="chip_reward"
+                Net.play_sound_for_player(p.player_id,MYSTERY_SFX)
+                local function received(keep_new)
+                    if not is_turn(g,p,"chip_reward") then return end
+                    if keep_new then p.chip=chip end
+                    Visuals.show_chip(p)
+                    log("P"..p.seat.." found "..chip.."; held "..tostring(p.chip))
+                    complete_turn(g,p)
+                end
+                if p.chip then
+                    Async.question_player(p.player_id,"Got "..chip.."! Replace your "..p.chip.."?")
+                        .and_then(function(response)
+                            if not is_turn(g,p,"chip_reward") then return end
+                            if response==nil then finish_game(g,"chip reward dialogue ended"); return end
+                            received(response==1)
+                        end)
+                else
+                    p.chip=chip
+                    Visuals.show_chip(p)
+                    Async.message_player(p.player_id,"Got "..chip.." Battle Chip!")
+                        .and_then(function(response)
+                            if not is_turn(g,p,"chip_reward") then return end
+                            if response==nil then finish_game(g,"chip reward dialogue ended"); return end
+                            received(true)
+                        end)
+                end
+                return
+            end
+        end
         local message,extra=Mystery.apply(p,reward)
         Visuals.update_money(p)
         Visuals.show_modifier(p)
@@ -527,17 +574,30 @@ local function resolve_landing(g, p)
     if owner == p then
         landing_message(g, p, info.name .. " IS YOURS!")
     elseif owner then
-        local result = Economy.pay_rent(g, p, space)
-        Visuals.update_money(p)
-        Visuals.update_money(owner)
-        log("P" .. p.seat .. " paid P" .. owner.seat .. " " .. result.paid ..
-            "Z of " .. result.due .. "Z rent; balance " .. p.money ..
-            "; bankrupt " .. tostring(result.bankrupt))
-        if result.bankrupt then
-            complete_turn(g, p)
-        else
-            landing_message(g, p, "PAID P" .. owner.seat .. " " .. result.paid .. "Z RENT AT " .. info.name .. "!")
+        local function pay()
+            local result = Economy.pay_rent(g,p,space)
+            Visuals.update_money(p)
+            Visuals.update_money(owner)
+            log("P"..p.seat.." paid P"..owner.seat.." "..result.paid..
+                "Z of "..result.due.."Z rent; balance "..p.money)
+            if result.bankrupt then complete_turn(g,p)
+            else landing_message(g,p,"PAID P"..owner.seat.." "..result.paid..
+                "Z RENT AT "..info.name.."!") end
         end
+        if Chips.can_use(p,"AreaSteal") then
+            g.phase="area_steal"
+            Async.question_player(p.player_id,"USE AREASTEAL TO TAKE "..info.name..
+                " INSTEAD OF PAYING RENT?",MUG,MUG_ANIM).and_then(function(response)
+                if not is_turn(g,p,"area_steal") then return end
+                if response==nil then finish_game(g,"AreaSteal dialogue ended"); return end
+                if response==1 and g.owners[space]==owner and Chips.consume(p,"AreaSteal") then
+                    g.owners[space]=p
+                    Visuals.claim(g,p,spaces[space],space)
+                    Visuals.show_chip(p)
+                    landing_message(g,p,info.name.." STOLEN! DEVELOPMENT RETAINED!")
+                else pay() end
+            end)
+        else pay() end
     elseif p.money < info.price then
         landing_message(g, p, info.name .. " COSTS " .. info.price ..
             "Z. NOT ENOUGH ZENNY!")
@@ -567,6 +627,105 @@ local function resolve_landing(g, p)
     end
 end
 
+-- Resolve all direct hits before forced movement. One shared results
+-- message per participant; no turn rotation until everyone acknowledges.
+local function execute_chip(g,p,chip,dir,back)
+    if not is_turn(g,p,"question") or not Chips.can_use(p,chip) then return end
+    local info=Config.chips[chip]
+    local plan=info.range and Chips.plan(g,p,chip,dir) or nil
+    g.phase="chip_effect"
+    Preview.clear(g)
+    local messages={"P"..p.seat.." USED "..chip:upper().."!"}
+    local queue={}
+    if info.shield then
+        assert(Chips.defend(p,chip))
+        messages[#messages+1]=chip:upper().." ACTIVE!"
+    elseif info.utility=="wind" then
+        assert(Chips.consume(p,chip))
+        local count=0
+        for _,q in ipairs(g.players) do
+            if q~=p and q.shield then
+                Chips.clear_shield(q); count=count+1
+                messages[#messages+1]="P"..q.seat.." LOST DEFENSE!"
+            end
+        end
+        if count==0 then messages[#messages+1]="NO DEFENSES TO REMOVE!" end
+    elseif plan then
+        assert(Chips.consume(p,chip))
+        if #plan.targets==0 then messages[#messages+1]="NO TARGETS HIT!" end
+        for _,q in ipairs(plan.targets) do
+            local hit=Chips.hit(p,q,info,dir)
+            local text="P"..q.seat.." LOST "..hit.lost.."Z"
+            if hit.block then text=text.." ("..hit.block..")" end
+            if hit.counter>0 then text=text.."; P"..p.seat.." COUNTERED FOR "..hit.counter.."Z" end
+            if hit.slow then text=text.." SLOWED" end
+            if hit.push~=0 then
+                queue[#queue+1]={player=q,steps=math.abs(hit.push),
+                    direction=hit.push<0 and -1 or 1}
+                text=text.." PUSHED "..math.abs(hit.push)..
+                    (hit.push<0 and " BACKWARD" or " FORWARD")
+            end
+            messages[#messages+1]=text.."!"
+            Net.shake_player_camera(q.player_id,2,0.25)
+        end
+    else g.phase="question"; back(); return end
+    for _,q in ipairs(g.players) do
+        Visuals.update_money(q)
+        Visuals.show_modifier(q)
+        Visuals.show_chip(q)
+    end
+    local function finish()
+        if game~=g or g.active~=p then return end
+        g.phase="chip_message"
+        for _,q in ipairs(g.players) do Net.track_with_player_camera(q.player_id,p.bot_id) end
+        local remaining=#g.players
+        local text=table.concat(messages," ")
+        for _,q in ipairs(g.players) do
+            Async.message_player(q.player_id,text).and_then(function(response)
+                if not is_turn(g,p,"chip_message") then return end
+                if response==nil then finish_game(g,"chip dialogue ended"); return end
+                remaining=remaining-1
+                if remaining==0 then
+                    for _,member in ipairs(g.players) do
+                        if member.bankrupt then
+                            show_results(g,"P"..member.seat.." IS BANKRUPT!"); return
+                        end
+                    end
+                    g.phase="question"
+                    back()
+                end
+            end)
+        end
+    end
+    local function push_next()
+        if game~=g or g.active~=p then return end
+        local push=table.remove(queue,1)
+        if not push then finish(); return end
+        local q=push.player
+        if q.bankrupt then push_next(); return end
+        g.phase="chip_push"
+        g.push_target=q
+        g.push_remaining=push.steps
+        g.push_direction=push.direction
+        for _,member in ipairs(g.players) do
+            Net.track_with_player_camera(member.player_id,q.bot_id)
+        end
+        g.push_done=function()
+            local owner=g.owners[q.position]
+            if owner and owner~=q and not q.bankrupt then
+                local rent=Economy.pay_rent(g,q,q.position)
+                Visuals.update_money(q); Visuals.update_money(owner)
+                messages[#messages+1]="P"..q.seat.." PAID P"..owner.seat..
+                    " "..rent.paid.."Z FORCED RENT!"
+            end
+            g.push_target,g.push_done,g.push_direction=nil,nil,nil
+            push_next()
+        end
+        start_step(g,q,g.push_direction)
+    end
+    push_next()
+end
+
 local function open_player_turn(g,p,extra)
     if game ~= g or g.active~=p then return end
     g.phase = "question"
@@ -576,22 +735,38 @@ local function open_player_turn(g,p,extra)
     local function roll()
         if not is_turn(g,p,"question") then return end
         local modifier,die
-        g.roll,modifier,die = Mystery.roll(p)
+        g.roll,modifier,die=Mystery.roll(p)
         Visuals.show_modifier(p)
-        g.remaining = g.roll
-        g.phase = "roll_message"
-        log("P" .. p.seat .. " rolled " .. g.roll .. " from space " .. p.position ..
-            " (die "..die..", modifier "..tostring(modifier)..")")
-        local message="YOU ROLLED A "..g.roll.."!"
-        if modifier=="hpmemory" then message="YOU ROLLED A "..die.."! HPMEMORY ADDS 2! TOTAL "..g.roll.."!"
-        elseif modifier=="bugfrag" then message="BUGFRAG LIMITS YOUR DICE! YOU ROLLED A "..g.roll.."!" end
-        Async.message_player(p.player_id, message, MUG, MUG_ANIM)
-            .and_then(function(result)
-                if not is_turn(g, p, "roll_message") then return end
-                if result == nil then finish_game(g, "roll dialogue ended"); return end
-                g.phase = "moving"
-                start_step(g, p)
+        local function move_after_roll()
+            g.remaining=g.roll
+            g.phase="roll_message"
+            log("P"..p.seat.." rolled "..g.roll.." from space "..p.position..
+                " (die "..die..", modifier "..tostring(modifier)..")")
+            local message="YOU ROLLED A "..g.roll.."!"
+            if modifier=="hpmemory" then message="YOU ROLLED A "..die.."! HPMEMORY ADDS 2! TOTAL "..g.roll.."!"
+            elseif modifier=="bugfrag" then message="BUGFRAG LIMITS YOUR DICE! YOU ROLLED A "..g.roll.."!" end
+            Async.message_player(p.player_id,message,MUG,MUG_ANIM).and_then(function(result)
+                if not is_turn(g,p,"roll_message") then return end
+                if result==nil then finish_game(g,"roll dialogue ended"); return end
+                g.phase="moving"
+                start_step(g,p)
             end)
+        end
+        if Chips.can_use(p,"FullCust") then
+            g.phase="fullcust"
+            Async.question_player(p.player_id,"ROLLED "..g.roll.."! USE FULLCUST TO REROLL?",
+                MUG,MUG_ANIM).and_then(function(response)
+                if not is_turn(g,p,"fullcust") then return end
+                if response==nil then finish_game(g,"FullCust dialogue ended"); return end
+                if response==1 and Chips.consume(p,"FullCust") then
+                    -- The original roll modifier applies to the replacement roll.
+                    p.roll_modifier=modifier
+                    g.roll,modifier,die=Mystery.roll(p)
+                    Visuals.show_modifier(p); Visuals.show_chip(p)
+                end
+                move_after_roll()
+            end)
+        else move_after_roll() end
     end
     local function native_prompt()
         Async.question_player(p.player_id, "P" .. p.seat .. ", SPACE " .. p.position ..
@@ -608,11 +783,21 @@ local function open_player_turn(g,p,extra)
         local opened=Menu.open(p.player_id,{
             title=extra and "EXTRA ROLL" or "YOUR TURN",font_owner=p,
             rows={{id="roll",text="ROLL DICE"},
+                {id="chip",text=p.chip and ("CHIP "..p.chip) or "NO CHIP",
+                    enabled=p.chip~=nil and not p.chip_used},
                 {id="develop",text="PROPERTIES"},{id="trade",text="TRADE",enabled=#g.players>1},
                 {id="end",text="END GAME"}},
             on_confirm=function(choice)
                 if not is_turn(g,p,"question") then return end
                 if choice=="roll" then roll(); return end
+                if choice=="chip" then
+                    ChipMenu.open({
+                        g=g,p=p,spaces=spaces,back=open_turn_menu,
+                        valid=function() return is_turn(g,p,"question") end,
+                        use=function(chip,dir) execute_chip(g,p,chip,dir,open_turn_menu) end,
+                    })
+                    return
+                end
                 if choice=="develop" or choice=="trade" then
                     local ctx={g=g,p=p,spaces=spaces,
                         valid=function() return is_turn(g,p,"question") end}
@@ -648,7 +833,9 @@ local function next_turn(g)
         end
         Net.track_with_player_camera(member.player_id, p.bot_id)
     end
+    Chips.begin_turn(p)
     Visuals.show_turn(g,p)
+    for _,member in ipairs(g.players) do Visuals.show_chip(member) end
     open_player_turn(g,p,false)
 end
 
@@ -675,8 +862,9 @@ Net:on("tick", function(event)
             Visuals.begin(g)
             next_turn(g)
         end
-    elseif g.phase == "moving" then
-        local p = g.active
+    elseif g.phase == "moving" or g.phase == "chip_push" then
+        local forced=g.phase=="chip_push"
+        local p = forced and g.push_target or g.active
         g.elapsed = g.elapsed + dt
         local t = math.min(g.elapsed / STEP_SECONDS, 1)
         local a, b = g.from, g.target
@@ -684,18 +872,24 @@ Net:on("tick", function(event)
         if t >= 1 then
             local previous = p.position
             p.position = g.next_position
-            if p.position == 1 then
+            if not forced and p.position == 1 then
                 local reward = Economy.pass_start(p)
                 Visuals.update_money(p)
                 log("P" .. p.seat .. " passed START: +" .. reward .. "Z; balance " .. p.money)
             end
             reflow_tile(g, previous, p)
             reflow_tile(g, p.position, p)
-            g.remaining = g.remaining - 1
-            if g.remaining > 0 then start_step(g, p)
+            if forced then
+                g.push_remaining=g.push_remaining-1
+                if g.push_remaining>0 then start_step(g,p,g.push_direction)
+                else g.push_done() end
             else
-                log("P" .. p.seat .. " landed on space " .. p.position)
-                resolve_landing(g, p)
+                g.remaining = g.remaining - 1
+                if g.remaining > 0 then start_step(g,p)
+                else
+                    log("P"..p.seat.." landed on space "..p.position)
+                    resolve_landing(g,p)
+                end
             end
         end
     elseif g.phase == "extra_roll" then
@@ -710,4 +904,4 @@ Net:on("tick", function(event)
     end
 end)
 
-log("Phase 5 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")
+log("Phase 6 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")

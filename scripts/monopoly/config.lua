@@ -45,4 +45,49 @@ C.mystery_rewards = {
         {kind="fullenergy",weight=10},
     },
 }
+-- Initial Phase 6 balance. All direct damage is in multiples of 50Z.
+C.chips = {
+    Cannon={damage=100,range="line"},
+    MiniBomb={damage=150,range="bomb"},
+    Sword={damage=200,range="sword"},
+    AirShot1={damage=50,range="line",push=1},
+    AirShot2={damage=100,range="line",push=2},
+    Spreader={damage=100,range="row"},
+    LongSword={damage=200,range="longsword"},
+    Thunder={damage=50,range="line",slow=true},
+    Barrier={shield="barrier"},
+    AntiDmg={shield="antidmg"},
+    Invis={shield="invis"},
+    NorthWind={utility="wind"},
+    FullCust={utility="reroll"},
+    AreaSteal={utility="steal"},
+}
+C.barrier_reduction=50
+C.antidmg_counter=100
+C.invis_turns=2
+-- Conditional weights within the chip reward of each color.
+C.chip_rewards = {
+    green={{chip="Cannon",weight=25},{chip="MiniBomb",weight=20},
+        {chip="Sword",weight=15},{chip="AirShot1",weight=20},
+        {chip="Barrier",weight=10},{chip="Thunder",weight=10}},
+    blue={{chip="AirShot2",weight=20},{chip="Spreader",weight=20},
+        {chip="LongSword",weight=15},{chip="Invis",weight=15},
+        {chip="FullCust",weight=15},{chip="NorthWind",weight=10},
+        {chip="AreaSteal",weight=4},{chip="AntiDmg",weight=1}},
+}
+-- Add a 20% green / 30% blue chip chance while retaining 100 total weight.
+-- Preserve all Phase 5 item effects; rebalance cash probabilities only.
+C.mystery_rewards.green[1].weight=15
+C.mystery_rewards.green[2].weight=15
+C.mystery_rewards.green[3].weight=15
+C.mystery_rewards.green[#C.mystery_rewards.green+1]={kind="chip",weight=20}
+C.mystery_rewards.blue[1].weight=15
+C.mystery_rewards.blue[2].weight=15
+C.mystery_rewards.blue[3].weight=15
+C.mystery_rewards.blue[#C.mystery_rewards.blue+1]={kind="chip",weight=30}
+C.blocked_chip_cash={green=100,blue=250}
+-- Optional local engine test overrides. Leave empty for normal games.
+-- Example: [1]="Cannon", [2]="Barrier"; positions [1]=2,[2]=5.
+C.test_start_chips={}
+C.test_start_positions={}
 return C
