@@ -413,7 +413,7 @@ local function show_results(g, reason)
     local messages = {reason .. " " .. headline}
     for _, entry in ipairs(ranked) do
         local p = entry.player
-        local text = "#" .. entry.rank .. " P" .. p.seat .. ": " .. entry.worth ..
+        local text = entry.rank .. " - P" .. p.seat .. ": " .. entry.worth ..
             "Z NET WORTH (" .. p.money .. "Z CASH)" .. (p.bankrupt and " BANKRUPT" or "")
         messages[#messages+1] = text
         log(text)
