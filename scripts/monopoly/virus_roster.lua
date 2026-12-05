@@ -12,9 +12,15 @@ local ok,pack=pcall(require,"scripts/monopoly/virus_pack")
 if ok and type(pack)=="table" then
     for _,family in ipairs(pack) do R.families[#R.families+1]=family end
 else
-    print("[MonopolyEXE] Optional virus pack missing; only Beetank available.")
+    print("[MonopolyEXE] Optional Wave 1 virus pack missing.")
 end
-R.has_pack=#R.families>1
+R.has_pack=ok and type(pack)=="table" and #pack>0
+-- Wave 2 is optional and uses its own atlas, leaving Wave 1 untouched.
+local wave2_ok,wave2=pcall(require,"scripts/monopoly/virus_pack_wave2")
+R.has_wave2=wave2_ok and type(wave2)=="table" and #wave2>0
+if R.has_wave2 then
+    for _,family in ipairs(wave2) do R.families[#R.families+1]=family end
+end
 function R.get(family,variant) return R.families[family].variants[variant] end
 function R.available(g,v) return not g.virus_claims[v.texture] end
 function R.claim(g,p,v)
