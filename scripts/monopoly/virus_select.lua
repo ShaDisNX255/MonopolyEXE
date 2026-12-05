@@ -11,6 +11,8 @@ local active
 local PANEL="/server/assets/ui/menu3.png"
 local ATLAS="/server/assets/ui/virus_previews.png"
 local ANIM="/server/assets/ui/virus_previews.animation"
+local ATLAS2="/server/assets/ui/virus_previews_wave2.png"
+local ANIM2="/server/assets/ui/virus_previews_wave2.animation"
 local BLUE={r=18,g=42,b=100,color_mode=2}
 local GREEN={r=0,g=105,b=35,color_mode=2}
 local RED={r=155,g=42,b=42,color_mode=2}
@@ -24,6 +26,7 @@ end
 function S.preload(id)
     UI.preload(id,PANEL)
     if R.has_pack then UI.preload(id,ATLAS); UI.preload(id,ANIM) end
+    if R.has_wave2 then UI.preload(id,ATLAS2); UI.preload(id,ANIM2) end
     for _,v in ipairs(R.families[1].variants) do
         UI.preload(id,v.texture)
     end
@@ -40,14 +43,17 @@ end
 local function draw_preview(s,v)
     -- Atlas state changes never rebind texture IDs. Each old Beetank
     -- texture has its own stable ID, avoiding the earlier menu cache issue.
-    local id=v.preview and "monopoly_pick_atlas" or ("monopoly_pick_beetank_"..s.variant)
+    local wave2=v.preview_pack=="wave2"
+    local id=v.preview and (wave2 and "monopoly_pick_atlas_wave2" or "monopoly_pick_atlas")
+        or ("monopoly_pick_beetank_"..s.variant)
     local state=v.preview or "IDLE_DL"
+    local texture=v.preview and (wave2 and ATLAS2 or ATLAS) or v.texture
+    local animation=v.preview and (wave2 and ANIM2 or ANIM) or v.animation
     if s.preview_id~=id then
         erase_preview(s,false)
         if not attempt(function()
             Net.player_alloc_sprite(s.player_id,id,{
-                texture_path=v.preview and ATLAS or v.texture,
-                anim_path=v.preview and ANIM or v.animation,anim_state=state})
+                texture_path=texture,anim_path=animation,anim_state=state})
         end) then return false end
         s.preview_id=id
     end
