@@ -5,7 +5,8 @@ local BOARD="Table1"
 local ASSET="/server/assets/tiles/attack_indicator.tsx"
 function P.clear(g)
     for _,id in ipairs(g.attack_indicators or {}) do
-        Net.remove_object(BOARD,id)
+        local ok,err=pcall(Net.remove_object,BOARD,id)
+        if not ok then print("[MonopolyEXE] Indicator cleanup failed: "..tostring(err)) end
     end
     g.attack_indicators={}
 end

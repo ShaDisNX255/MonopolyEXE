@@ -40,6 +40,21 @@ function V.show_modifier(p)
     else Font.erase(p,"modifier",false) end
 end
 
+function V.show_chip(p)
+    if p.chip then
+        Font.draw(p,"chip","CHIP "..p.chip..(p.chip_used and " LOCKED" or ""),8,100,1,
+            {tint=GOLD,shadow=true})
+    elseif p.chip_used then
+        Font.draw(p,"chip","CHIP USED",8,100,1,{tint=GOLD,shadow=true})
+    else Font.erase(p,"chip",false) end
+    local shield=p.shield
+    if shield then
+        local text=shield=="invis" and ("INVIS "..p.invis_remaining.." TURNS") or
+            (shield=="barrier" and "BARRIER READY" or "ANTIDMG READY")
+        Font.draw(p,"shield",text,8,112,1,{tint=CYAN,shadow=true})
+    else Font.erase(p,"shield",false) end
+end
+
 function V.show_turn(g, active)
     for _, p in ipairs(g.players) do
         Font.draw(p, "turn", p == active and "YOUR TURN" or
