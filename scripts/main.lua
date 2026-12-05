@@ -11,6 +11,7 @@ local Preview = require("scripts/monopoly/attack_preview")
 local ChipMenu = require("scripts/monopoly/chip_menu")
 local LobbyView = require("scripts/monopoly/lobby_view")
 local VirusSelect = require("scripts/monopoly/virus_select")
+local Dialog = require("scripts/monopoly/timed_dialog")
 
 local LOBBY, BOARD = "default", "Table1"
 local MIN_PLAYERS, MAX_PLAYERS = Config.min_players, Config.max_players
@@ -173,6 +174,8 @@ local function finish_game(g, reason, disconnected_id)
     log("Ending match: " .. reason)
     Preview.clear(g)
     VirusSelect.close_all(g,disconnected_id)
+    Dialog.clear(g,disconnected_id)
+    Dialog.stop_turn(g)
     for _, p in ipairs(g.players) do
         local disconnected = p.player_id == disconnected_id or not Net.is_player(p.player_id)
         Menu.close(p.player_id, disconnected)
@@ -554,6 +557,8 @@ end
 -- Native results messages are acknowledged independently by each player.
 local function show_results(g, reason)
     if game ~= g then return end
+    Dialog.clear(g)
+    Dialog.stop_turn(g)
     g.phase, g.elapsed = "results", 0
     local ranked = Economy.standings(g)
     local winners = {}
@@ -583,10 +588,9 @@ local function show_results(g, reason)
             if g.results_remaining == 0 then finish_game(g, reason) end
             return
         end
-        Async.message_player(p.player_id, messages[index], MUG, MUG_ANIM).and_then(function(response)
+        Dialog.notice(g,p,"RESULTS",messages[index],function()
             if game ~= g or g.phase ~= "results" then return end
-            if response == nil then finish_game(g, "results dialogue ended"); return end
-            send(p, index+1)
+            send(p,index+1)
         end)
     end
     for _, p in ipairs(g.players) do send(p, 1) end
@@ -594,6 +598,8 @@ end
 
 local function complete_turn(g, p)
     if game ~= g or g.active ~= p then return end
+    Dialog.clear(g)
+    Dialog.stop_turn(g)
     if p.bankrupt then show_results(g, "P" .. p.seat .. " IS BANKRUPT!"); return end
     if Economy.complete_turn(g) then show_results(g, "ROUND LIMIT REACHED!"); return end
     -- Exactly one relocation at the boundary between completed turns.
@@ -603,9 +609,8 @@ end
 
 local function resolve_mystery(g,p,color)
     g.phase="mystery_access"
-    Async.message_player(p.player_id,"Accessing mystery data...").and_then(function(response)
+    Dialog.notice(g,p,"MYSTERY DATA","Accessing mystery data...",function()
         if not is_turn(g,p,"mystery_access") then return end
-        if response==nil then finish_game(g,"mystery dialogue ended"); return end
         local reward=Mystery.choose(color)
         if reward.kind=="chip" then
             if not Config.use_custom_menus or not Chips.can_receive(p) then
@@ -622,21 +627,16 @@ local function resolve_mystery(g,p,color)
                     complete_turn(g,p)
                 end
                 if p.chip then
-                    Async.question_player(p.player_id,"Got "..chip.."! Replace your "..p.chip.."?")
-                        .and_then(function(response)
-                            if not is_turn(g,p,"chip_reward") then return end
-                            if response==nil then finish_game(g,"chip reward dialogue ended"); return end
-                            received(response==1)
+                    Dialog.ask(g,p,"CHIP REWARD","Got "..chip.."! Replace your "..p.chip.."?",
+                        Config.confirm_seconds,function(response)
+                            if is_turn(g,p,"chip_reward") then received(response==1) end
                         end)
                 else
                     p.chip=chip
                     Visuals.show_chip(p)
-                    Async.message_player(p.player_id,"Got "..chip.." Battle Chip!")
-                        .and_then(function(response)
-                            if not is_turn(g,p,"chip_reward") then return end
-                            if response==nil then finish_game(g,"chip reward dialogue ended"); return end
-                            received(true)
-                        end)
+                    Dialog.notice(g,p,"CHIP REWARD","Got "..chip.." Battle Chip!",function()
+                        if is_turn(g,p,"chip_reward") then received(true) end
+                    end)
                 end
                 return
             end
@@ -650,9 +650,8 @@ local function resolve_mystery(g,p,color)
         g.phase="mystery_reward"
         -- Same item-get cue as ezmystery, played only at reward reveal.
         Net.play_sound_for_player(p.player_id, MYSTERY_SFX)
-        Async.message_player(p.player_id,message).and_then(function(ack)
+        Dialog.notice(g,p,"MYSTERY REWARD",message,function()
             if not is_turn(g,p,"mystery_reward") then return end
-            if ack==nil then finish_game(g,"mystery reward dialogue ended"); return end
             if extra and not p.bankrupt then
                 -- Same active player, same round and same BMD position.
                 g.phase,g.elapsed="extra_roll",0
@@ -663,10 +662,8 @@ end
 
 local function landing_message(g, p, message)
     g.phase = "landing_message"
-    local mug, anim = Visuals.development_mug(g,p.position)
-    Async.message_player(p.player_id, message, mug or MUG, anim or MUG_ANIM).and_then(function(response)
-        if not is_turn(g, p, "landing_message") then return end
-        if response == nil then finish_game(g, "landing dialogue ended"); return end
+    Dialog.notice(g,p,"PROPERTY",message,function()
+        if not is_turn(g,p,"landing_message") then return end
         complete_turn(g, p)
     end)
 end
@@ -697,10 +694,9 @@ local function resolve_landing(g, p)
         end
         if Chips.can_use(p,"AreaSteal") then
             g.phase="area_steal"
-            Async.question_player(p.player_id,"USE AREASTEAL TO TAKE "..info.name..
-                " INSTEAD OF PAYING RENT?",MUG,MUG_ANIM).and_then(function(response)
+            Dialog.ask(g,p,"AREASTEAL","TAKE "..info.name..
+                " INSTEAD OF PAYING RENT?",Config.confirm_seconds,function(response)
                 if not is_turn(g,p,"area_steal") then return end
-                if response==nil then finish_game(g,"AreaSteal dialogue ended"); return end
                 if response==1 and g.owners[space]==owner and Chips.consume(p,"AreaSteal") then
                     g.owners[space]=p
                     Visuals.claim(g,p,spaces[space],space)
@@ -714,10 +710,9 @@ local function resolve_landing(g, p)
             "Z. NOT ENOUGH ZENNY!")
     else
         g.phase = "purchase"
-        Async.question_player(p.player_id, "BUY " .. info.name .. " FOR " ..
-            info.price .. "Z? RENT " .. info.rent .. "Z.", MUG, MUG_ANIM).and_then(function(response)
-            if not is_turn(g, p, "purchase") then return end
-            if response == nil then finish_game(g, "purchase dialogue ended"); return end
+        Dialog.ask(g,p,"BUY PROPERTY","BUY "..info.name.." FOR "..
+            info.price.."Z? RENT "..info.rent.."Z.",Config.purchase_seconds,function(response)
+            if not is_turn(g,p,"purchase") then return end
             if response ~= 1 then
                 log("P" .. p.seat .. " declined property " .. space)
                 complete_turn(g, p)
@@ -792,9 +787,8 @@ local function execute_chip(g,p,chip,dir,back)
         local remaining=#g.players
         local text=table.concat(messages," ")
         for _,q in ipairs(g.players) do
-            Async.message_player(q.player_id,text).and_then(function(response)
+            Dialog.notice(g,q,"BATTLE CHIP",text,function()
                 if not is_turn(g,p,"chip_message") then return end
-                if response==nil then finish_game(g,"chip dialogue ended"); return end
                 remaining=remaining-1
                 if remaining==0 then
                     for _,member in ipairs(g.players) do
@@ -845,6 +839,15 @@ local function open_player_turn(g,p,extra)
         (extra and " (extra roll)" or ""))
     local function roll()
         if not is_turn(g,p,"question") then return end
+        -- Invalidate every action from this decision window before rolling.
+        g.decision_epoch=(g.decision_epoch or 0)+1
+        Dialog.clear(g)
+        Dialog.stop_turn(g)
+        Preview.clear(g)
+        for _,member in ipairs(g.players) do
+            Net.track_with_player_camera(member.player_id,p.bot_id)
+        end
+        Visuals.show_turn(g,p)
         local modifier,die
         g.roll,modifier,die=Mystery.roll(p)
         Visuals.show_modifier(p)
@@ -856,19 +859,17 @@ local function open_player_turn(g,p,extra)
             local message="YOU ROLLED A "..g.roll.."!"
             if modifier=="hpmemory" then message="YOU ROLLED A "..die.."! HPMEMORY ADDS 2! TOTAL "..g.roll.."!"
             elseif modifier=="bugfrag" then message="BUGFRAG LIMITS YOUR DICE! YOU ROLLED A "..g.roll.."!" end
-            Async.message_player(p.player_id,message,MUG,MUG_ANIM).and_then(function(result)
+            Dialog.notice(g,p,"DICE ROLL",message,function()
                 if not is_turn(g,p,"roll_message") then return end
-                if result==nil then finish_game(g,"roll dialogue ended"); return end
                 g.phase="moving"
                 start_step(g,p)
             end)
         end
         if Chips.can_use(p,"FullCust") then
             g.phase="fullcust"
-            Async.question_player(p.player_id,"ROLLED "..g.roll.."! USE FULLCUST TO REROLL?",
-                MUG,MUG_ANIM).and_then(function(response)
+            Dialog.ask(g,p,"FULLCUST","ROLLED "..g.roll.."! USE FULLCUST TO REROLL?",
+                Config.confirm_seconds,function(response)
                 if not is_turn(g,p,"fullcust") then return end
-                if response==nil then finish_game(g,"FullCust dialogue ended"); return end
                 if response==1 and Chips.consume(p,"FullCust") then
                     -- The original roll modifier applies to the replacement roll.
                     p.roll_modifier=modifier
@@ -879,18 +880,18 @@ local function open_player_turn(g,p,extra)
             end)
         else move_after_roll() end
     end
-    local function native_prompt()
-        Async.question_player(p.player_id, "P" .. p.seat .. ", SPACE " .. p.position ..
-            ". ROLL THE DICE? (NO ENDS TEST)", MUG, MUG_ANIM).and_then(function(response)
-            if not is_turn(g,p,"question") then return end
-            if response==nil then finish_game(g,"turn dialogue ended"); return end
-            if response~=1 then finish_game(g,"P" .. p.seat .. " ended test"); return end
-            roll()
-        end)
+    local epoch=g.decision_epoch or 0
+    local function valid_decision()
+        return is_turn(g,p,"question") and (g.decision_epoch or 0)==epoch
     end
+    Dialog.start_turn(g,Config.turn_seconds,function()
+        if valid_decision() then
+            log("P"..p.seat.." turn timed out; automatic roll")
+            roll()
+        end
+    end)
     local function open_turn_menu()
-        if not is_turn(g,p,"question") then return end
-        if not Config.use_custom_menus then native_prompt(); return end
+        if not valid_decision() then return end
         local opened=Menu.open(p.player_id,{
             title=extra and "EXTRA ROLL" or "YOUR TURN",font_owner=p,large=false,
             rows={{id="roll",text="ROLL DICE"},
@@ -899,19 +900,19 @@ local function open_player_turn(g,p,extra)
                 {id="develop",text="PROPERTIES"},{id="trade",text="TRADE",enabled=#g.players>1},
                 {id="end",text="END GAME"}},
             on_confirm=function(choice)
-                if not is_turn(g,p,"question") then return end
+                if not valid_decision() then return end
                 if choice=="roll" then roll(); return end
                 if choice=="chip" then
                     ChipMenu.open({
                         g=g,p=p,spaces=spaces,back=open_turn_menu,
-                        valid=function() return is_turn(g,p,"question") end,
+                        valid=valid_decision,
                         use=function(chip,dir) execute_chip(g,p,chip,dir,open_turn_menu) end,
                     })
                     return
                 end
                 if choice=="develop" or choice=="trade" then
                     local ctx={g=g,p=p,spaces=spaces,
-                        valid=function() return is_turn(g,p,"question") end}
+                        valid=valid_decision}
                     ctx.back=function()
                         if not ctx.valid() then return end
                         Actions.restore_preview(ctx)
@@ -920,15 +921,15 @@ local function open_player_turn(g,p,extra)
                     if choice=="develop" then Actions.develop(ctx) else Actions.trade(ctx) end
                     return
                 end
-                g.phase="end_confirm"
-                Async.question_player(p.player_id,"END THIS GAME?",MUG,MUG_ANIM).and_then(function(response)
-                    if not is_turn(g,p,"end_confirm") then return end
-                    if response==nil or response==1 then finish_game(g,"P" .. p.seat .. " ended test")
-                    else g.phase="question"; open_turn_menu() end
+                Dialog.ask(g,p,"END GAME","END THIS GAME?",Config.confirm_seconds,function(response)
+                    if not valid_decision() then return end
+                    if response==1 then finish_game(g,"P"..p.seat.." ended test")
+                    else open_turn_menu() end
                 end)
             end,
         })
-        if not opened then native_prompt() end
+        -- Never fall back to a native widget that cannot be dismissed.
+        if not opened then roll() end
     end
     open_turn_menu()
 end
@@ -952,6 +953,12 @@ end
 
 Net:on("tick", function(event)
     local dt = event.delta_time
+    -- Expire timers before queued Confirm callbacks on the same tick.
+    local before=game
+    if before and Dialog.tick(before,dt) then
+        if game==before then Visuals.show_timer(before,Dialog.remaining(before)) end
+        return
+    end
     Menu.tick(dt)
     refresh_lobby_views()
     for id, p in pairs(return_pending) do
@@ -965,6 +972,7 @@ Net:on("tick", function(event)
     end
     local g = game
     if not g then return end
+    Visuals.show_timer(g,Dialog.remaining(g))
     if g.phase == "transferring" then
         g.elapsed = g.elapsed + dt
         if g.elapsed >= TRANSFER_TIMEOUT then finish_game(g, "start transfer timed out") end
@@ -1027,4 +1035,4 @@ Net:on("tick", function(event)
     end
 end)
 
-log("Phase 6 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")
+log("Phase 7C-1 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")

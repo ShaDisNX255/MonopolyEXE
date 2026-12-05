@@ -92,4 +92,10 @@ C.test_start_chips={}
 C.test_start_positions={}
 -- Character selection shares one server-tick countdown across participants.
 C.selection_seconds=60
+-- All match deadlines use server tick delta, not wall clock.
+C.turn_seconds=60
+C.purchase_seconds=15
+C.trade_seconds=20
+C.confirm_seconds=15
+C.notice_seconds=8
 return C
