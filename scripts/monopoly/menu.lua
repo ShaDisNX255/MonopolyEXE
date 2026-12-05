@@ -70,7 +70,7 @@ local function draw_rows(s)
                     s.x+math.floor(26*k),y,s.text_scale,{z=Z+1,tint=tint}) then drawn=false end
                 if right then
                     -- Right-align the status column inside the large panel.
-                    local rx=s.x+270-math.floor(#right*7*s.text_scale)
+                    local rx=s.x+258-math.floor(#right*7*s.text_scale)
                     if not Font.draw(s.font,right_line,right,rx,y,s.text_scale,
                         {z=Z+1,tint=row.right_tint or tint}) then drawn=false end
                 else Font.erase(s.font,right_line,false) end
