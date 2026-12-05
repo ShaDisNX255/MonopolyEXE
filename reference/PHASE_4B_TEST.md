@@ -79,3 +79,16 @@ No additional assets or dependencies. Test purchase, sale, swap and both cash
 directions; check the recipient sees correct GET/GIVE, camera restore to the
 active player, other spectators unaffected, confirm on inspection row, cancel,
 and disconnect during review. No automatic offer timeout added.
+
+## Named properties
+
+All 11 recipient offer review checks passed. The 12 display names now live in
+config.lua: ACDC 1/2 (2/3), SCILAB 1/2 (5/7), YOKA 1/2 (9/10), BEACH 1/2
+(13/14), UNDERNET 1/2 (17/18), SECRET 1/2 (19/20). Names replace numeric labels
+in property purchase, rent, development and trade UI. Server logs, ownership
+keys and camera points keep their original numeric IDs. When a mixed trade
+row would exceed the menu's 20-character limit, the cash appears on a separate
+inspection row, so neither the name nor the amount is silently truncated.
+No map, property price, rent, grouping or economy changes. Retest display names
+and a long Undernet mixed trade with at least 1000Z, including scrolling to
+Accept/Decline and cancellation.

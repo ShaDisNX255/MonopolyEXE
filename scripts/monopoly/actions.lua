@@ -55,7 +55,7 @@ local function properties(g,p,with_level)
     for space=1,20 do
         if g.owners[space]==p then
             local level=g.levels[space] or 0
-            local text="PROP "..space
+            local text=Config.properties[space].name
             if with_level then text=text.." LV"..level.." "..Economy.rent(g,space).."Z" end
             rows[#rows+1]={id=space,text=text,space=space,
                 tint=Config.group_tints[Config.properties[space].group]}
@@ -75,7 +75,7 @@ function A.develop(ctx)
         local cost=Economy.upgrade_cost(space)
         if not Economy.can_develop(g,p,space) then notice(ctx,"NOT ENOUGH ZENNY!"); return end
         local npc=level==0 and "MR. PROG" or "NORMAL NAVI"
-        Async.question_player(p.player_id,"ADD "..npc.." TO PROPERTY "..space.." FOR "..cost..
+        Async.question_player(p.player_id,"ADD "..npc.." TO "..Config.properties[space].name.." FOR "..cost..
             "Z? NEW RENT "..Config.properties[space].rent*Config.development.rent_multiplier[level+1].."Z.",
             MUG,MUG_ANIM).and_then(function(response)
             if not ctx.valid() then return end
@@ -93,20 +93,33 @@ function A.develop(ctx)
 end
 
 local function describe(space)
-    return space and ("PROPERTY "..space) or "NO PROPERTY"
+    return space and Config.properties[space].name or "NO PROPERTY"
 end
 -- The recipient sees the offer from their own perspective, not the proposer's.
 -- Both property rows are inspectable, but only Accept/Decline submit a decision.
-local function review_row(g,label,space,cash)
+local function review_rows(g,label,space,cash)
+    local green={r=0,g=100,b=48,color_mode=2}
     local text=label
     if space then
-        text=text.." PROP"..space
-        if cash>0 then text=text.." "..cash.."Z"
+        text=text.." "..Config.properties[space].name
+        if cash>0 then
+            local combined=text.." "..cash.."Z"
+            if #combined<=20 then text=combined
+            else
+                -- Keep every cash digit visible. Existing list scroll handles
+                -- the additional inspection row, even for long area names.
+                return {
+                    {id=label,text=text.." LV"..(g.levels[space] or 0),
+                        space=space,inspect_only=true,
+                        tint=Config.group_tints[Config.properties[space].group]},
+                    {id=label.."_cash",text=label.." "..cash.."Z",
+                        inspect_only=true,tint=green},
+                }
+            end
         else text=text.." LV"..(g.levels[space] or 0) end
     else text=text.." "..cash.."Z" end
-    return {id=label,text=text,space=space,inspect_only=true,
-        tint=space and Config.group_tints[Config.properties[space].group] or
-            {r=0,g=100,b=48,color_mode=2}}
+    return {{id=label,text=text,space=space,inspect_only=true,
+        tint=space and Config.group_tints[Config.properties[space].group] or green}}
 end
 local function offer(ctx,b,t)
     local g,a=ctx.g,ctx.p
@@ -140,14 +153,15 @@ local function offer(ctx,b,t)
                 " give "..tostring(t.give).." want "..tostring(t.want).." money "..t.money)
             notice(ctx,"TRADE ACCEPTED!")
         end
+        local rows=review_rows(g,"GET",t.give,math.max(0,t.money))
+        for _,row in ipairs(review_rows(g,"GIVE",t.want,math.max(0,-t.money))) do
+            rows[#rows+1]=row
+        end
+        rows[#rows+1]={id="accept",text="ACCEPT",tint={r=0,g=100,b=48,color_mode=2}}
+        rows[#rows+1]={id="decline",text="DECLINE",tint={r=155,g=35,b=35,color_mode=2}}
         local opened=Menu.open(b.player_id,{
             title="OFFER FROM P"..a.seat,font_owner=b,property_preview=true,
-            rows={
-                review_row(g,"GET",t.give,math.max(0,t.money)),
-                review_row(g,"GIVE",t.want,math.max(0,-t.money)),
-                {id="accept",text="ACCEPT",tint={r=0,g=100,b=48,color_mode=2}},
-                {id="decline",text="DECLINE",tint={r=155,g=35,b=35,color_mode=2}},
-            },
+            rows=rows,
             on_cursor_change=function(row) preview(review,row) end,
             on_confirm=function(choice) resolve(choice=="accept") end,
             on_cancel=function() resolve(false) end,

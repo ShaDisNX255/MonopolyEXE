@@ -1,14 +1,14 @@
 -- Provisional playtest balance; all currency amounts are multiples of 50Z.
 local C = {min_players=1, max_players=4, starting_money=1500, start_reward=250,
     round_options={10,15,25}, use_custom_menus=true}
--- Properties use space numbers until final names are chosen.
+-- Board-space IDs are stable; names are the player-facing area labels.
 C.properties = {
-    [2]={group=1,price=200,rent=50}, [3]={group=1,price=200,rent=50},
-    [5]={group=2,price=300,rent=100}, [7]={group=2,price=300,rent=100},
-    [9]={group=3,price=400,rent=100}, [10]={group=3,price=400,rent=100},
-    [13]={group=4,price=500,rent=150}, [14]={group=4,price=500,rent=150},
-    [17]={group=5,price=600,rent=200}, [18]={group=5,price=600,rent=200},
-    [19]={group=6,price=700,rent=250}, [20]={group=6,price=700,rent=250},
+    [2]={name="ACDC 1",group=1,price=200,rent=50}, [3]={name="ACDC 2",group=1,price=200,rent=50},
+    [5]={name="SCILAB 1",group=2,price=300,rent=100}, [7]={name="SCILAB 2",group=2,price=300,rent=100},
+    [9]={name="YOKA 1",group=3,price=400,rent=100}, [10]={name="YOKA 2",group=3,price=400,rent=100},
+    [13]={name="BEACH 1",group=4,price=500,rent=150}, [14]={name="BEACH 2",group=4,price=500,rent=150},
+    [17]={name="UNDERNET 1",group=5,price=600,rent=200}, [18]={name="UNDERNET 2",group=5,price=600,rent=200},
+    [19]={name="SECRET 1",group=6,price=700,rent=250}, [20]={name="SECRET 2",group=6,price=700,rent=250},
 }
 -- Permanent group colors, independent of ownership. Darkened for contrast
 -- against the light menu2 panel. Groups match Table1 floor GIDs 11,6,9,2,3,16.

@@ -493,7 +493,7 @@ local function resolve_landing(g, p)
     end
     local owner = g.owners[space]
     if owner == p then
-        landing_message(g, p, "PROPERTY " .. space .. " IS YOURS!")
+        landing_message(g, p, info.name .. " IS YOURS!")
     elseif owner then
         local result = Economy.pay_rent(g, p, space)
         Visuals.update_money(p)
@@ -504,14 +504,14 @@ local function resolve_landing(g, p)
         if result.bankrupt then
             complete_turn(g, p)
         else
-            landing_message(g, p, "PAID P" .. owner.seat .. " " .. result.paid .. "Z RENT!")
+            landing_message(g, p, "PAID P" .. owner.seat .. " " .. result.paid .. "Z RENT AT " .. info.name .. "!")
         end
     elseif p.money < info.price then
-        landing_message(g, p, "PROPERTY " .. space .. " COSTS " .. info.price ..
+        landing_message(g, p, info.name .. " COSTS " .. info.price ..
             "Z. NOT ENOUGH ZENNY!")
     else
         g.phase = "purchase"
-        Async.question_player(p.player_id, "BUY PROPERTY " .. space .. " FOR " ..
+        Async.question_player(p.player_id, "BUY " .. info.name .. " FOR " ..
             info.price .. "Z? RENT " .. info.rent .. "Z.", MUG, MUG_ANIM).and_then(function(response)
             if not is_turn(g, p, "purchase") then return end
             if response == nil then finish_game(g, "purchase dialogue ended"); return end
@@ -530,7 +530,7 @@ local function resolve_landing(g, p)
             log("P" .. p.seat .. " bought property " .. space .. " for " ..
                 info.price .. "Z; balance " .. p.money .. "; full set " .. tostring(full_set))
             landing_message(g, p, full_set and
-                "COLOR SET COMPLETE! BASE RENT DOUBLED!" or "PROPERTY PURCHASED!")
+                "COLOR SET COMPLETE! BASE RENT DOUBLED!" or (info.name .. " PURCHASED!"))
         end)
     end
 end
