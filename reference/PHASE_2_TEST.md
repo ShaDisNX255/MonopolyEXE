@@ -18,8 +18,9 @@ for local solo testing and can be set to 2 for release. No economy yet.
 - Registration order assigns P1 red, P2 green, P3 blue, P4 pink. Randomized
   turn order is independent of seat assignment. Unique random Beetank textures.
 - Actual Navis transfer to holding markers 38, 39, 41, 42. All players must
-  arrive before the first turn. Pieces have small per-seat offsets to reduce
-  overlap; solo keeps the original center position.
+  arrive before the first turn. Pieces are centered whenever alone on a tile.
+  Shared tiles use the previous per-seat offsets; stationary pieces reflow
+  on departure/arrival of another piece, including intermediate dice steps.
 - Everyone follows the active virus. Only active player receives the roll
   dialogue and result. Everyone sees their own P# 1500Z and turn label.
 - Each landing increments only the active player's dummy counter by 50Z.
@@ -50,3 +51,13 @@ for local solo testing and can be set to 2 for release. No economy yet.
 Logs include player seats, textures, turn order, roll/landing, board color,
 HUD erase calls and remaining bots. The font module retains the explicit
 glyph erasure proven in Phase 1. The new multiplayer paths are not engine tested.
+
+## Phase 2 polish retest
+
+All 28 original checklist items passed in the user's engine tests. Two visual
+refinements follow: occupancy-dependent offsets and removal of the extra empty
+animation frames in THICK_9 and THICK_A in the server font copy. Test centered
+pieces on separate tiles, shared tiles, and the last remaining piece recentering
+when others leave. Check the counter at 1900Z or 1950Z (8 or 9 completed turns
+for that player), and the A when future HUD text uses that character. The
+PNG and other glyph definitions are unchanged. No lobby or turn rules changed.

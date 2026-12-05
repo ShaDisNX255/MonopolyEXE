@@ -262,7 +262,6 @@ frame duration="0" x="184" y="106" w="2" h="7" originx="0" originy="0" flipx="0"
 
 animation state="THICK_A"
 frame duration="0.05" x="244" y="8" w="6" h="10" originx="0" originy="0" flipx="0" flipy="0" 
-frame duration="0.05" x="0" y="0" w="0" h="0" originx="0" originy="0" flipx="0" flipy="0" 
 
 animation state="THICK_B"
 frame duration="0.05" x="254" y="8" w="6" h="10" originx="0" originy="0" flipx="0" flipy="0" 
@@ -446,7 +445,6 @@ frame duration="0.05" x="321" y="85" w="6" h="10" originx="0" originy="0" flipx=
 
 animation state="THICK_9"
 frame duration="0.05" x="331" y="85" w="6" h="10" originx="0" originy="0" flipx="0" flipy="0" 
-frame duration="0.05" x="0" y="0" w="0" h="0" originx="0" originy="0" flipx="0" flipy="0" 
 
 animation state="THICK_("
 frame duration="0.05" x="245" y="103" w="6" h="11" originx="0" originy="0" flipx="0" flipy="0" 

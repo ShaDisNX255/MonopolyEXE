@@ -103,10 +103,35 @@ local function message_menu(id, token, text)
     end)
 end
 
+-- Predict occupancy with p on index, even before its logical move completes.
+-- Retain the proven seat offsets only when a tile is shared.
 local function piece_point(g, p, index)
     local point = spaces[index]
-    local offset = #g.players == 1 and {0,0} or OFFSETS[p.seat]
+    local shared = false
+    for _, other in ipairs(g.players) do
+        if other ~= p and other.position == index then
+            shared = true
+            break
+        end
+    end
+    local offset = shared and OFFSETS[p.seat] or {0,0}
     return {x=point.x+offset[1], y=point.y+offset[2], z=point.z}
+end
+
+-- Only adjust stationary pieces on the affected tiles, after the step lands.
+-- The moving piece has already reached its occupancy-aware destination.
+local function reflow_tile(g, index, moving)
+    for _, p in ipairs(g.players) do
+        if p ~= moving and p.position == index and p.bot_id then
+            local target = piece_point(g, p, index)
+            local current = Net.get_bot_position(p.bot_id)
+            if math.abs(current.x-target.x) > 0.001 or
+                math.abs(current.y-target.y) > 0.001 or
+                math.abs(current.z-target.z) > 0.001 then
+                Net.move_bot(p.bot_id, target.x, target.y, target.z)
+            end
+        end
+    end
 end
 
 local function remove_piece(p)
@@ -343,11 +368,13 @@ Net:on("player_disconnect", function(event)
 end)
 
 local function start_step(g, p)
-    g.from = piece_point(g, p, p.position)
+    -- Start at the actual bot position to avoid jumping when leaving a group.
+    g.from = copy_pos(Net.get_bot_position(p.bot_id))
     g.next_position = p.position % SPACE_COUNT + 1
     g.target = piece_point(g, p, g.next_position)
     g.elapsed = 0
-    Net.set_bot_direction(p.bot_id, Direction.diagonal_from_points(g.from, g.target))
+    Net.set_bot_direction(p.bot_id,
+        Direction.diagonal_from_points(spaces[p.position], spaces[g.next_position]))
 end
 local function is_turn(g, p, phase)
     return game == g and g.active == p and g.phase == phase
@@ -414,7 +441,10 @@ Net:on("tick", function(event)
         local a, b = g.from, g.target
         Net.move_bot(p.bot_id, a.x+(b.x-a.x)*t, a.y+(b.y-a.y)*t, a.z+(b.z-a.z)*t)
         if t >= 1 then
+            local previous = p.position
             p.position = g.next_position
+            reflow_tile(g, previous, p)
+            reflow_tile(g, p.position, p)
             g.remaining = g.remaining - 1
             if g.remaining > 0 then start_step(g, p)
             else
