@@ -103,7 +103,7 @@ C.notice_seconds=8
 -- ROLL_ANIMATION has 18 frames at 0.06s each.
 C.dice_spin_seconds=1.08
 C.dice_hold_seconds=0.9
--- Dice audio disabled pending confirmation of sound-effect cancellation support.
-C.dice_roll_sfx=nil
-C.dice_stop_sfx=nil
+-- Fixed-length roll sound matches the automatic dice animation.
+C.dice_roll_sfx="/server/assets/sfx/Dice_roll_short.ogg"
+C.dice_stop_sfx="/server/assets/sfx/Dice_hit.ogg"
 return C
