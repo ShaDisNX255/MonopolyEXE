@@ -7,7 +7,7 @@ C.properties = {
     [5]={name="SCILAB 1",group=2,price=300,rent=100}, [7]={name="SCILAB 2",group=2,price=300,rent=100},
     [9]={name="YOKA 1",group=3,price=400,rent=100}, [10]={name="YOKA 2",group=3,price=400,rent=100},
     [13]={name="BEACH 1",group=4,price=500,rent=150}, [14]={name="BEACH 2",group=4,price=500,rent=150},
-    [17]={name="UNDERNET 1",group=5,price=600,rent=200}, [18]={name="UNDERNET 2",group=5,price=600,rent=200},
+    [17]={name="UNDRNT 1",group=5,price=600,rent=200}, [18]={name="UNDERNET 2",group=5,price=600,rent=200},
     [19]={name="SECRET 1",group=6,price=700,rent=250}, [20]={name="SECRET 2",group=6,price=700,rent=250},
 }
 -- Permanent group colors, independent of ownership. Darkened for contrast
