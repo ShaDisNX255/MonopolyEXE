@@ -14,6 +14,7 @@ local STEP_SECONDS, ARRIVAL_SECONDS = 0.40, 0.50
 local TRANSFER_TIMEOUT = 60
 local MUG = "resources/ow/prog/prog_mug.png"
 local MUG_ANIM = "resources/ow/prog/prog_mug.animation"
+local MYSTERY_SFX = "/server/assets/sfx/item_get.ogg"
 local VIRUS_PATH = "/server/assets/players/Beetank/"
 local TEXTURES = {
     "BeetankOW.png", "BeetankEXOW.png",
@@ -243,6 +244,7 @@ end
 Net:on("player_join", function(event)
     Visuals.preload(event.player_id)
     Menu.preload(event.player_id)
+    Net.provide_asset_for_player(event.player_id, MYSTERY_SFX)
 end)
 
 Net:on("actor_interaction", function(event)
@@ -488,6 +490,8 @@ local function resolve_mystery(g,p,color)
             ": "..reward.kind.." "..tostring(reward.amount or "")..
             "; balance "..p.money.."; blue object "..tostring(g.blue_id))
         g.phase="mystery_reward"
+        -- Same item-get cue as ezmystery, played only at reward reveal.
+        Net.play_sound_for_player(p.player_id, MYSTERY_SFX)
         Async.message_player(p.player_id,message).and_then(function(ack)
             if not is_turn(g,p,"mystery_reward") then return end
             if ack==nil then finish_game(g,"mystery reward dialogue ended"); return end

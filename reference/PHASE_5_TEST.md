@@ -35,3 +35,12 @@ causes bankruptcy, exact payment to zero does not. No reward on corners.
 - For targeted testing temporarily replace a pool with one entry of weight 100
   (restore config before release), e.g. {kind="fullenergy",weight=100}.
 - Standalone rules: lua reference/mystery_test.lua (not engine integration).
+
+## Reward reveal sound
+
+The exact `sfx/item_get.ogg` asset from Keristero/ezlibs-assets (Git blob
+60e6f40c16490316acf8d9daf2aac3f1c50fedbb) is copied to `assets/sfx/item_get.ogg`.
+Preloaded on player_join; played with Net.play_sound_for_player immediately
+before revealing each Mystery Data reward, including corrupted data. No ezlibs
+runtime dependency. Test that the sound occurs once per reward, not on the
+access message or passing a data tile, and is heard only by the recipient.
