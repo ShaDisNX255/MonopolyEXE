@@ -20,6 +20,9 @@ end
 function D.open(g,p,spec,seconds,default,callback)
     local list=windows(g)
     list[p]=nil
+    if g.phase=="question" and g.turn_remaining~=nil and p==g.active and spec.share_turn then
+        seconds=nil
+    end
     local token={remaining=seconds,default=default,callback=callback}
     list[p]=token
     spec.font_owner=spec.font_owner or p
@@ -61,7 +64,7 @@ function D.ask(g,p,title,text,seconds,callback,initial_id)
     local rows=info_rows(lines,1,#lines)
     rows[#rows+1]={id=0,text="NO"}
     rows[#rows+1]={id=1,text="YES"}
-    return D.open(g,p,{title=title,rows=rows,large=#rows>4,initial_id=initial_id},seconds,0,callback)
+    return D.open(g,p,{title=title,rows=rows,large=#rows>4,initial_id=initial_id,share_turn=true},seconds,0,callback)
 end
 function D.notice(g,p,title,text,callback)
     local lines=wrap(text)
@@ -105,9 +108,12 @@ local function turn_running(g)
     return g.phase=="question" and g.turn_remaining~=nil
 end
 function D.remaining(g)
-    local seconds=turn_running(g) and g.turn_remaining or nil
+    if turn_running(g) then return math.ceil(math.max(0,g.turn_remaining)) end
+    local seconds
     for _,token in pairs(windows(g)) do
-        seconds=seconds and math.min(seconds,token.remaining) or token.remaining
+        if token.remaining~=nil then
+            seconds=seconds and math.min(seconds,token.remaining) or token.remaining
+        end
     end
     return seconds and math.ceil(math.max(0,seconds)) or nil
 end
@@ -126,8 +132,10 @@ function D.tick(g,dt)
     end
     local expired={}
     for p,token in pairs(windows(g)) do
-        token.remaining=math.max(0,token.remaining-dt)
-        if token.remaining<=0 then expired[#expired+1]={p=p,token=token} end
+        if token.remaining~=nil then
+            token.remaining=math.max(0,token.remaining-dt)
+            if token.remaining<=0 then expired[#expired+1]={p=p,token=token} end
+        end
     end
     local changed=false
     for _,e in ipairs(expired) do

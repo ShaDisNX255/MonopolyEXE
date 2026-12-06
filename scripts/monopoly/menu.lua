@@ -9,6 +9,11 @@ local active = {}
 local PANEL = "/server/assets/ui/menu2.png"
 local LARGE_PANEL = "/server/assets/ui/menu1.png"
 local CURSOR = "/server/assets/ui/cursor.png"
+local PROFILE_PANEL = "/server/assets/ui/menu3.png"
+-- 97x58 original art, enlarged 25% from the previous 2x profile.
+local PROFILE_X, PROFILE_Y, PROFILE_SCALE = 234, 85, 2.5
+local PROFILE_W, PROFILE_H = 97, 58
+local CHIP_SCALE = 1.4
 -- ONB uses a 480x320 native UI canvas (240x160 logical pixels at 2x).
 -- The 135x75 panel has a top-left origin, so center its scaled bounds.
 local SCREEN_W, SCREEN_H = 480, 320
@@ -26,6 +31,7 @@ function M.preload(id)
     UI.preload(id, PANEL)
     UI.preload(id, LARGE_PANEL)
     UI.preload(id, CURSOR)
+    UI.preload(id, PROFILE_PANEL)
     Sfx.preload(id)
 end
 
@@ -38,7 +44,52 @@ local function cursor(s)
         z=Z+2, sx=s.scale, sy=s.scale,
     })
 end
+local function erase_profile(s,disconnected)
+    for i=1,6 do Font.erase(s.font,"shop_desc_"..i,disconnected) end
+    Font.erase(s.font,"shop_profile_title",disconnected)
+    Font.erase(s.font,"shop_profile_price",disconnected)
+    s.profile_key=nil
+end
+local function draw_profile(s)
+    local data=s.profile(s.rows[s.index])
+    local key=data and data.title
+    if s.profile_key and s.profile_key~=key then
+        local rec=s.sprites and s.sprites["chip_"..s.profile_key]
+        if rec then
+            pcall(Net.player_erase_sprite,s.player_id,rec.object)
+            if rec.allocated then pcall(Net.player_dealloc_sprite,s.player_id,rec.sprite) end
+            s.sprites["chip_"..s.profile_key]=nil
+        end
+    end
+    s.profile_key=key
+    -- Title sits inside the top header, clear of the baked-in arrow.
+    Font.draw(s.font,"shop_profile_title",data and data.title or "LEAVE SHOP",
+        PROFILE_X+24,PROFILE_Y+4,1.35,{z=Z+1,tint=TITLE})
+    for i=1,6 do
+        if data and data.lines[i] then
+            Font.draw(s.font,"shop_desc_"..i,data.lines[i],
+                PROFILE_X+100,PROFILE_Y+36+(i-1)*12,1.1,{z=Z+1,tint=TITLE})
+        else Font.erase(s.font,"shop_desc_"..i,false) end
+    end
+    if data then
+        -- Center 56x48 art inside the original dark 33x39 preview well.
+        local art_x=PROFILE_X+math.floor((4+33/2)*PROFILE_SCALE-56*CHIP_SCALE/2)
+        local art_y=PROFILE_Y+math.floor((13+39/2)*PROFILE_SCALE-48*CHIP_SCALE/2)
+        UI.draw(s,"chip_"..key,data.texture,
+            {x=art_x,y=art_y,z=Z+2,sx=CHIP_SCALE,sy=CHIP_SCALE})
+        local price=data.price.."Z"
+        local price_scale=1.35
+        local price_x=PROFILE_X+math.floor(PROFILE_W*PROFILE_SCALE)-12-math.ceil(#price*7*price_scale)
+        Font.draw(s.font,"shop_profile_price",price,price_x,
+            PROFILE_Y+math.floor(PROFILE_H*PROFILE_SCALE)-20,price_scale,
+            {z=Z+1,tint={r=0,g=100,b=48,color_mode=2}})
+    else
+        Font.erase(s.font,"shop_profile_price",false)
+        Font.draw(s.font,"shop_desc_1","END VISIT",PROFILE_X+100,PROFILE_Y+36,1.1,{z=Z+1,tint=TITLE})
+    end
+end
 local function cursor_changed(s)
+    if s.profile then draw_profile(s) end
     if s.on_cursor_change then
         local ok,err=pcall(s.on_cursor_change,s.rows[s.index])
         if not ok then print("[MonopolyEXE] Menu cursor callback failed: "..tostring(err)) end
@@ -72,7 +123,7 @@ local function draw_rows(s)
                     s.x+math.floor(26*k),y,s.text_scale,{z=Z+1,tint=tint}) then drawn=false end
                 if right then
                     -- Right-align the status column inside the large panel.
-                    local rx=s.x+258-math.floor(#right*7*s.text_scale)
+                    local rx=s.x+math.floor(258*k)-math.floor(#right*7*s.text_scale)
                     if not Font.draw(s.font,right_line,right,rx,y,s.text_scale,
                         {z=Z+1,tint=row.right_tint or tint}) then drawn=false end
                 else Font.erase(s.font,right_line,false) end
@@ -93,6 +144,8 @@ local function draw(s)
         s.x+math.floor(34*k),s.y+math.floor(2*k),s.text_scale,{z=Z+1,tint=TITLE}) then
         return false
     end
+    if s.profile and not UI.draw(s,"shop_profile_panel",PROFILE_PANEL,
+        {x=PROFILE_X,y=PROFILE_Y,z=Z,sx=PROFILE_SCALE,sy=PROFILE_SCALE}) then return false end
     return draw_rows(s) and cursor(s)
 end
 
@@ -102,6 +155,7 @@ function M.close(id, disconnected)
     active[id]=nil -- invalidate before any cleanup or callback
     if not s.cleaned then
         UI.clear(s,disconnected)
+        if s.profile then erase_profile(s,disconnected) end
         if s.owns_font then Font.clear(s.font,disconnected)
         else
             Font.erase(s.font,"menu_title",disconnected)
@@ -152,9 +206,12 @@ function M.open(id, spec)
         visible=visible,large=spec.large,live=spec.live,
         font=spec.font_owner or {player_id=id}, owns_font=not spec.font_owner,
         arm=ARM_SECONDS,on_cursor_change=spec.on_cursor_change,
-        on_horizontal=spec.on_horizontal,
+        on_horizontal=spec.on_horizontal,profile=spec.profile,
         x=X,y=Y,scale=PANEL_SCALE,text_scale=1.5}
-    if spec.large then
+    if spec.profile then
+        -- Slightly narrower list keeps both panels inside the 480px screen.
+        s.x,s.y,s.scale,s.text_scale=4,59,1.6,1.25
+    elseif spec.large then
         s.x=math.floor((SCREEN_W-142*PANEL_SCALE)/2)
         s.y=math.floor((SCREEN_H-126*PANEL_SCALE)/2)
     elseif spec.property_preview then
@@ -231,6 +288,7 @@ local function select_row(s,cancel)
     s.pending={callback=cancel and s.on_cancel or s.on_confirm, value=row.id}
     s.delay=SELECT_SECONDS
     UI.clear(s,false)
+    if s.profile then erase_profile(s,false) end
     if s.owns_font then Font.clear(s.font,false)
     else
         Font.erase(s.font,"menu_title",false)
@@ -243,15 +301,20 @@ local function select_row(s,cancel)
 end
 
 function M.tick(dt)
+    local ready={}
     for id,s in pairs(active) do
         if s.pending then
             s.delay=s.delay-dt
-            if s.delay<=0 then
-                local pending=s.pending
-                M.close(id,false)
-                if pending.callback then pending.callback(pending.value) end
-            end
+            if s.delay<=0 then ready[#ready+1]={id=id,s=s} end
         else s.arm=math.max(0,s.arm-dt) end
+    end
+    for _,entry in ipairs(ready) do
+        local id,s=entry.id,entry.s
+        if active[id]==s then
+            local pending=s.pending
+            M.close(id,false)
+            if pending.callback then pending.callback(pending.value) end
+        end
     end
 end
 

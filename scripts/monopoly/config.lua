@@ -93,6 +93,24 @@ C.test_start_positions={}
 -- Character selection shares one server-tick countdown across participants.
 C.selection_seconds=60
 C.reconnect_seconds=60
+C.shop_seconds=30
+C.shop_spaces={[6]=true,[11]=true,[16]=true}
+C.shop_stock={
+    {chip="Cannon",price=100,tier=0,lines={"100Z DAMAGE","NEAREST TARGET","STRAIGHT LINE"}},
+    {chip="AirShot1",price=100,tier=0,lines={"50Z DAMAGE","PUSH 1 SPACE","STRAIGHT LINE"}},
+    {chip="Barrier",price=100,tier=0,lines={"ABSORB 50Z","BLOCK PUSH","ONE HIT"}},
+    {chip="Thunder",price=150,tier=0,lines={"50Z DAMAGE","NEXT ROLL 1 3","STRAIGHT LINE"}},
+    {chip="MiniBomb",price=150,tier=0,lines={"150Z DAMAGE","HIT EXACTLY","3 SPACES AHEAD"}},
+    {chip="Sword",price=150,tier=0,lines={"200Z DAMAGE","ADJACENT SPACE","EITHER WAY"}},
+    {chip="NorthWind",price=100,tier=1,lines={"REMOVE ALL","FOE DEFENSES"}},
+    {chip="AirShot2",price=150,tier=1,lines={"100Z DAMAGE","PUSH 2 SPACES","STRAIGHT LINE"}},
+    {chip="Spreader",price=200,tier=1,lines={"100Z DAMAGE","WHOLE SIDE","OF BOARD"}},
+    {chip="LongSword",price=200,tier=1,lines={"200Z DAMAGE","NEXT 2 SPACES","EITHER WAY"}},
+    {chip="FullCust",price=150,tier=1,lines={"REROLL AFTER","ROLLING DICE"}},
+    {chip="Invis",price=200,tier=2,lines={"AVOID ATTACKS","2 TURN CYCLES","NO CHIP REWARDS"}},
+    {chip="AntiDmg",price=200,tier=2,lines={"BLOCK ATTACK","COUNTER 100Z","ONE HIT"}},
+    {chip="AreaSteal",price=300,tier=2,lines={"TAKE PROPERTY","INSTEAD OF","PAYING RENT"}},
+}
 -- All match deadlines use server tick delta, not wall clock.
 C.turn_seconds=60
 C.purchase_seconds=15
