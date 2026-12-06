@@ -6,7 +6,7 @@ DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"
 
 SERVER="${SERVER:-$DIR/net_battle_server}"
-PORT="${PORT:-7777}"
+PORT="${PORT:-8888}"
 LOG="$DIR/log.txt"
 PIDFILE="$DIR/server.pid"
 LOCK="$DIR/.server.lock"
