@@ -32,7 +32,8 @@ function M.open(ctx)
             local label=info.range=="bomb" and "3 AHEAD" or
                 (info.range=="row" and #B.aims(p,chip)==1 and "WHOLE ROW" or
                 (dir==1 and "FORWARD" or "BACKWARD"))
-            rows[#rows+1]={id=dir,text=label.." "..#plan.targets.." TARGETS"}
+            rows[#rows+1]={id=dir,text=label.." "..#plan.targets.." TARGETS",
+                tint=#plan.targets==0 and {r=155,g=42,b=42,color_mode=2} or nil}
         end
     else rows[1]={id=1,text="ACTIVATE"} end
     rows[#rows+1]={id="back",text="BACK"}
@@ -65,7 +66,8 @@ function M.open(ctx)
             if response~=1 then back(); return end
             reset()
             ctx.use(chip,dir)
-        end)
+        end,nil,plan and #plan.targets==0 and
+            {info_tint={r=155,g=42,b=42,color_mode=2}} or nil)
     end
     local opened=Menu.open(p.player_id,{title=chip:upper(),rows=rows,font_owner=p,
         property_preview=not not info.range,on_cursor_change=preview,

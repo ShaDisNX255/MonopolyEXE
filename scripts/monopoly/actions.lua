@@ -96,7 +96,9 @@ end
 -- The recipient sees the offer from their own perspective, not the proposer's.
 -- Both property rows are inspectable, but only Accept/Decline submit a decision.
 local function review_rows(g,label,space,cash)
-    local green={r=0,g=100,b=48,color_mode=2}
+    -- Recipient perspective: incoming value green, outgoing value orange.
+    local tint=label=="GET" and {r=0,g=100,b=48,color_mode=2}
+        or {r=155,g=70,b=0,color_mode=2}
     local text=label
     if space then
         text=text.." "..Config.properties[space].name
@@ -109,15 +111,15 @@ local function review_rows(g,label,space,cash)
                 return {
                     {id=label,text=text.." LV"..(g.levels[space] or 0),
                         space=space,inspect_only=true,
-                        tint=Config.group_tints[Config.properties[space].group]},
+                        tint=tint},
                     {id=label.."_cash",text=label.." "..cash.."Z",
-                        inspect_only=true,tint=green},
+                        inspect_only=true,tint=tint},
                 }
             end
         else text=text.." LV"..(g.levels[space] or 0) end
     else text=text.." "..cash.."Z" end
     return {{id=label,text=text,space=space,inspect_only=true,
-        tint=space and Config.group_tints[Config.properties[space].group] or green}}
+        tint=tint}}
 end
 local function offer(ctx,b,t)
     local g,a=ctx.g,ctx.p

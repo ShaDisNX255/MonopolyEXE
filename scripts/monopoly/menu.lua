@@ -82,7 +82,7 @@ local function draw_profile(s)
         local price_x=PROFILE_X+math.floor(PROFILE_W*PROFILE_SCALE)-12-math.ceil(#price*7*price_scale)
         Font.draw(s.font,"shop_profile_price",price,price_x,
             PROFILE_Y+math.floor(PROFILE_H*PROFILE_SCALE)-20,price_scale,
-            {z=Z+1,tint={r=0,g=100,b=48,color_mode=2}})
+            {z=Z+1,tint=data.price_tint or {r=0,g=100,b=48,color_mode=2}})
     else
         Font.erase(s.font,"shop_profile_price",false)
         Font.draw(s.font,"shop_desc_1","END VISIT",PROFILE_X+100,PROFILE_Y+36,1.1,{z=Z+1,tint=TITLE})
@@ -141,7 +141,7 @@ local function draw(s)
     local panel_path=s.large and LARGE_PANEL or PANEL
     if not UI.draw(s,panel_key,panel_path,{x=s.x,y=s.y,z=Z,sx=s.scale,sy=s.scale}) then return false end
     if not Font.draw(s.font,"menu_title",s.title:sub(1,18),
-        s.x+math.floor(34*k),s.y+math.floor(2*k),s.text_scale,{z=Z+1,tint=TITLE}) then
+        s.x+math.floor(34*k),s.y+math.floor(2*k),s.text_scale,{z=Z+1,tint=s.title_tint or TITLE}) then
         return false
     end
     if s.profile and not UI.draw(s,"shop_profile_panel",PROFILE_PANEL,
@@ -201,7 +201,7 @@ function M.open(id, spec)
     end
     if not index then return false end
     local visible=spec.large and 8 or 4
-    local s={player_id=id,title=spec.title or "MENU",rows=spec.rows,index=index,
+    local s={player_id=id,title=spec.title or "MENU",title_tint=spec.title_tint,rows=spec.rows,index=index,
         top=math.max(1,index-visible+1),on_confirm=spec.on_confirm,on_cancel=spec.on_cancel,
         visible=visible,large=spec.large,live=spec.live,
         font=spec.font_owner or {player_id=id}, owns_font=not spec.font_owner,

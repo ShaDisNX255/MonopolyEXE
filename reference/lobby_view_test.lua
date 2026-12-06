@@ -7,6 +7,7 @@ local function row(rows,id)
 end
 local function get(id,busy) return L.rows(l,id,2,4,15,busy) end
 assert(row(get("a"),"start").enabled==false)
+assert(row(get("a"),"start").tint==nil)
 assert(row(get("b"),"ready").text=="SET READY")
 assert(row(get("c"),"join").enabled)
 assert(row(get("b"),"seat1").right=="HOST")
@@ -15,6 +16,17 @@ local sig=L.signature(get("a"))
 l.players[2].ready=true
 assert(L.signature(get("a"))~=sig)
 assert(row(get("a"),"start").enabled)
+local green=row(get("a"),"start").tint
+assert(green.r==0 and green.g==105 and green.b==35 and green.color_mode==2)
+local ready_signature=L.signature(get("a"))
+l.players[2].ready=false
+assert(not row(get("a"),"start").enabled and row(get("a"),"start").tint==nil)
+assert(L.signature(get("a"))~=ready_signature)
+l.players[2].ready=true
+l.players[3]={player_id="c",name="New guest",ready=false}
+assert(not row(get("a"),"start").enabled and row(get("a"),"start").tint==nil)
+table.remove(l.players,3)
+assert(row(get("a"),"start").enabled and row(get("a"),"start").tint==green)
 assert(row(get("b"),"ready").text=="SET NOT READY")
 assert(row(get("a",true),"busy"))
 assert(not row(get("a",true),"start"))

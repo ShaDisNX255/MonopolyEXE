@@ -49,6 +49,7 @@ D.clear(g)
 D.start(g,p,3,"bugfrag",3,false,function() end,true)
 assert(tints.p[3]==255 and tints.p[2]<tints.p[1])
 D.clear(g)
+sounds={}
 C.dice_roll_sfx="/server/assets/sfx/test_roll.ogg"
 C.dice_stop_sfx="/server/assets/sfx/test_stop.ogg"
 D.start(g,p,4,nil,4,false,function() end)
@@ -73,3 +74,19 @@ assert(frames["p-rejoined"]=="ROLL_2")
 D.tick(g,C.dice_hold_seconds)
 assert(done==prior+1 and next(allocated)==nil and next(labels)==nil)
 print("Dice resume mock test passed")
+
+-- Result-only extreme tint; special dice preserve their original tint.
+D.start(g,p,1,nil,1,false,function() end)
+assert(tints.p[1]==255 and tints.p[2]==255)
+D.tick(g,C.dice_spin_seconds)
+assert(tints.p[1]==255 and tints.p[2]<255)
+D.clear(g)
+D.start(g,p,6,nil,6,false,function() end)
+D.tick(g,C.dice_spin_seconds)
+assert(tints.p[2]==255 and tints.p[1]<255)
+D.clear(g)
+D.start(g,p,1,"bugfrag",1,false,function() end)
+D.tick(g,C.dice_spin_seconds)
+assert(tints.p[3]==255 and tints.p[2]<tints.p[1])
+D.clear(g)
+print("Extreme dice face colors passed")

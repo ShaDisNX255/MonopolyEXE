@@ -41,7 +41,7 @@ function F.draw(p, line, value, x, y, scale, opts)
     return attempt("Font draw " .. line, function()
         for i = 1, #value do
             local char = value:sub(i, i)
-            if char:match("[A-Z0-9]") then
+            if char:match("[A-Z0-9+%-]") or char==">" then
                 local id = prefix .. i
                 used[id] = true
                 p.glyphs[id] = true

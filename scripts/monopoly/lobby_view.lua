@@ -40,7 +40,7 @@ function L.rows(l,id,minimum,maximum,rounds,busy)
         add("rounds","ROUNDS "..rounds,true,"CHANGE")
         local can_start=#l.players>=minimum and ready==#l.players
         add("start",can_start and "START GAME" or
-            (#l.players<minimum and ("NEED "..minimum.." PLAYERS") or "WAITING FOR READY"),can_start)
+            (#l.players<minimum and ("NEED "..minimum.." PLAYERS") or "WAITING FOR READY"),can_start,nil,can_start and GREEN or nil)
         add("cancel_lobby","CANCEL LOBBY",true,nil,RED)
     elseif member then
         add("ready",member.ready and "SET NOT READY" or "SET READY",true,

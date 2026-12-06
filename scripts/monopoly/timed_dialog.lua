@@ -52,28 +52,30 @@ local function wrap(text)
     if #line>0 then rows[#rows+1]=line end
     return rows
 end
-local function info_rows(lines,first,last)
+local function info_rows(lines,first,last,tint)
     local rows={}
     for i=first,last do
-        rows[#rows+1]={id="info"..i,text=lines[i],enabled=false,info=true,tint=INFO}
+        rows[#rows+1]={id="info"..i,text=lines[i],enabled=false,info=true,tint=tint or INFO}
     end
     return rows
 end
-function D.ask(g,p,title,text,seconds,callback,initial_id)
+function D.ask(g,p,title,text,seconds,callback,initial_id,style)
+    style=style or {}
     local lines=wrap(text)
-    local rows=info_rows(lines,1,#lines)
+    local rows=info_rows(lines,1,#lines,style.info_tint)
     rows[#rows+1]={id=0,text="NO"}
     rows[#rows+1]={id=1,text="YES"}
-    return D.open(g,p,{title=title,rows=rows,large=#rows>4,initial_id=initial_id,share_turn=true},seconds,0,callback)
+    return D.open(g,p,{title=title,rows=rows,large=#rows>4,initial_id=initial_id,share_turn=true,title_tint=style.title_tint},seconds,0,callback)
 end
-function D.notice(g,p,title,text,callback)
+function D.notice(g,p,title,text,callback,style)
+    style=style or {}
     local lines=wrap(text)
     local function page(first)
         if p.disqualified then callback(); return end
         local last=math.min(#lines,first+6)
-        local rows=info_rows(lines,first,last)
+        local rows=info_rows(lines,first,last,style.info_tint)
         rows[#rows+1]={id="continue",text="CONTINUE"}
-        D.open(g,p,{title=title,rows=rows,large=#rows>4},
+        D.open(g,p,{title=title,rows=rows,large=#rows>4,title_tint=style.title_tint},
             C.notice_seconds,"continue",function()
                 if last<#lines then page(last+1) else callback() end
             end)

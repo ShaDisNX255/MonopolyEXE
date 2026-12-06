@@ -67,15 +67,19 @@ function V.show_chip(p)
     else Font.erase(p,"shield",false) end
 end
 
--- Draw only when the displayed second changes; no repeated idle redraws.
+-- Draw only on second changes or a half-second color pulse in the last 5s.
+-- The number never disappears and no deadline is altered.
 function V.show_timer(g,seconds)
     local text=seconds and ("TIME "..seconds.."S") or nil
+    local pulse=seconds and seconds<=5 and math.floor((g.ui_elapsed or 0)*2)%2==1
+    local key=text and (text..(pulse and " bright" or "")) or nil
     for _,p in ipairs(g.players) do
-        if not p.offline and not p.result_left and Net.is_player(p.player_id) and p.timer_text~=text then
-            p.timer_text=text
+        if not p.offline and not p.result_left and Net.is_player(p.player_id) and p.timer_text~=key then
+            p.timer_text=key
             if text then
-                local tint=seconds<=10 and {r=255,g=120,b=100,color_mode=2}
-                    or (seconds<=20 and GOLD or {r=225,g=241,b=255,color_mode=2})
+                local tint=pulse and {r=255,g=220,b=180,color_mode=2}
+                    or (seconds<=10 and {r=255,g=120,b=100,color_mode=2}
+                    or (seconds<=20 and GOLD or {r=225,g=241,b=255,color_mode=2}))
                 Font.draw(p,"timer",text,365,42,1.5,{tint=tint,shadow=true})
             else Font.erase(p,"timer",false) end
         end
