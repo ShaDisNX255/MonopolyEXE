@@ -61,3 +61,21 @@ assert(active.p.initial_id==1)
 assert(D.tick(g,15))
 assert(bought==0) -- highlight YES does NOT auto-purchase.
 print("Purchase initial selection timeout test passed")
+
+g.phase="question"; g.active=p
+local auto=0
+D.start_turn(g,60,function() auto=auto+1 end)
+D.tick(g,10)
+D.ask(g,p,"CHIP","USE CANNON",15,function() error("Confirmation expired independently") end)
+assert(D.remaining(g)==50)
+D.tick(g,16)
+assert(D.remaining(g)==34 and active.p)
+D.clear(g)
+D.open(g,q,{title="TRADE",rows={{id="accept",text="ACCEPT"}}},20,"decline",
+    function(choice) assert(choice=="decline") end)
+assert(D.remaining(g)==34)
+D.tick(g,20)
+assert(D.remaining(g)==14 and active.q==nil)
+D.tick(g,14)
+assert(auto==1)
+print("Shared turn timer tests passed")

@@ -13,6 +13,7 @@ local LobbyView = require("scripts/monopoly/lobby_view")
 local VirusSelect = require("scripts/monopoly/virus_select")
 local Dialog = require("scripts/monopoly/timed_dialog")
 local Dice = require("scripts/monopoly/dice_view")
+local Shops = require("scripts/monopoly/shops")
 local Recovery = require("scripts/monopoly/recovery")
 local Rules = require("scripts/monopoly/rules")
 local Font = require("scripts/monopoly/font")
@@ -336,7 +337,7 @@ Net:on("player_join", function(event)
     p.player_id=event.player_id
     p.rejoining=true
     p.arrived=false
-    Font.clear(p,true)
+    Visuals.clear_hud(p,true)
     p.timer_text,p.pause_text,p.pause_timer=nil,nil,nil
     Net.lock_player_input(p.player_id)
     local point=holding[p.seat]
@@ -673,11 +674,11 @@ Net:on("player_disconnect", function(event)
     if g.phase=="results" then
         p.offline=true
         Menu.close(id,true)
-        Font.clear(p,true)
+        Visuals.clear_hud(p,true)
         if g.result_done then g.result_done(p,id) end
         return
     end
-    if p.forfeit_pending then Menu.close(id,true); p.rejoining=nil; Font.clear(p,true); return end
+    if p.forfeit_pending then Menu.close(id,true); p.rejoining=nil; Visuals.clear_hud(p,true); return end
     if not p.offline then p.reconnect_left=Config.reconnect_seconds end
     p.offline=true
     p.rejoining=nil
@@ -825,6 +826,14 @@ resolve_landing=function(g, p)
     local space = p.position
     local color=Mystery.color(g,space)
     if color then resolve_mystery(g,p,color); return end
+    if Config.shop_spaces[space] then
+        g.phase="chip_shop"
+        local function valid() return is_turn(g,p,"chip_shop") end
+        Shops.open(g,p,valid,function()
+            if valid() then complete_turn(g,p) end
+        end)
+        return
+    end
     local info = Config.properties[space]
     if not info then
         -- Corners have no additional rewards yet.
@@ -1134,7 +1143,7 @@ pause_match=function(g,disconnected_id)
     end
     for _,p in ipairs(g.players) do
         if p.player_id==disconnected_id then
-            Font.clear(p,true)
+            Visuals.clear_hud(p,true)
             p.timer_text,p.pause_text,p.pause_timer=nil,nil,nil
         end
     end
@@ -1185,6 +1194,7 @@ local function restore_hud(g)
             Visuals.show_chip(p)
         else Font.clear(p,false) end
     end
+    if g.hud_ready then Visuals.refresh_opponents(g) end
     if g.hud_ready and g.active and not g.active.disqualified then
         Visuals.show_turn(g,g.active)
         if g.trade_wait and not g.trade_wait.b.disqualified then
@@ -1311,7 +1321,10 @@ Net:on("tick", function(event)
     -- Expire timers before queued Confirm callbacks on the same tick.
     local before=game
     if before and not before.paused and Dialog.tick(before,dt) then
-        if game==before then Visuals.show_timer(before,Dialog.remaining(before)) end
+        if game==before then
+            Visuals.show_timer(before,Dialog.remaining(before))
+            if before.hud_ready then Visuals.refresh_opponents(before) end
+        end
         return
     end
     Menu.tick(dt)
@@ -1329,6 +1342,7 @@ Net:on("tick", function(event)
     if not g then return end
     if g.paused then tick_recovery(g,dt); return end
     Visuals.show_timer(g,Dialog.remaining(g))
+    if g.hud_ready then Visuals.refresh_opponents(g) end
     if g.phase == "transferring" then
         g.elapsed = g.elapsed + dt
         if g.elapsed >= TRANSFER_TIMEOUT then finish_game(g, "start transfer timed out") end
@@ -1346,7 +1360,7 @@ Net:on("tick", function(event)
         g.elapsed = g.elapsed + dt
         if g.elapsed >= ARRIVAL_SECONDS then
             for _,p in ipairs(g.players) do spawn_piece(g,p) end
-            Visuals.begin(g)
+            Visuals.begin(g,spaces)
             g.hud_ready=true
             next_turn(g)
         end
@@ -1394,4 +1408,4 @@ Net:on("tick", function(event)
     end
 end)
 
-log("Phase 7C-2 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")
+log("Phase 8 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")
