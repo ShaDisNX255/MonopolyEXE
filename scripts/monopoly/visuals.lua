@@ -3,7 +3,6 @@ local Font = require("scripts/monopoly/font")
 local Mystery = require("scripts/monopoly/mystery")
 local V = {}
 local Opponents=require("scripts/monopoly/opponent_hud")
-local Config=require("scripts/monopoly/config")
 local BOARD = "Table1"
 local Direction = require("scripts/libs/direction")
 local DEV_IDS = {[2]=43,[3]=44,[5]=45,[7]=46,[9]=48,[10]=49,
@@ -163,7 +162,7 @@ function V.shuffle_data(g)
     end
 end
 
-function V.begin(g,spaces)
+function V.begin(g)
     g.original_tiles = {}
     g.original_objects = {}
     V.shuffle_data(g)
@@ -172,24 +171,6 @@ function V.begin(g,spaces)
         V.update_money(p)
     end
     V.refresh_opponents(g)
-    g.shop_bots={}
-    if spaces then
-        local cx=(spaces[1].x+spaces[11].x)/2
-        local cy=(spaces[1].y+spaces[11].y)/2
-        for space in pairs(Config.shop_spaces) do
-            local point=spaces[space]
-            local marker={x=point.x+(cx>point.x and .7 or -.7),
-                y=point.y+(cy>point.y and .7 or -.7),z=point.z}
-            attempt("Shop seller spawn",function()
-                local id=assert(Net.create_bot({name="",area_id=BOARD,warp_in=false,solid=false,
-                    texture_path="/server/assets/normal-navi-bn4_green.png",
-                    animation_path="/server/assets/normal-navi-bn4_green.animation",
-                    x=marker.x,y=marker.y,z=marker.z,
-                    direction=Direction.diagonal_from_points(marker,point)}))
-                g.shop_bots[#g.shop_bots+1]=id
-            end)
-        end
-    end
 end
 
 -- Only successful purchases change ownership tiles.
@@ -231,10 +212,6 @@ function V.development_mug(g,space)
         "/server/assets/mug.animation" end
 end
 function V.restore_board(g)
-    for _,id in ipairs(g.shop_bots or {}) do
-        if Net.is_bot(id) then Net.remove_bot(id,false) end
-    end
-    g.shop_bots={}
     for _,id in pairs(g.dev_bots or {}) do
         if Net.is_bot(id) then Net.remove_bot(id,false) end
     end

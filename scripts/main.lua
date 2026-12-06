@@ -1361,7 +1361,7 @@ Net:on("tick", function(event)
         g.elapsed = g.elapsed + dt
         if g.elapsed >= ARRIVAL_SECONDS then
             for _,p in ipairs(g.players) do spawn_piece(g,p) end
-            Visuals.begin(g,spaces)
+            Visuals.begin(g)
             g.hud_ready=true
             next_turn(g)
         end
