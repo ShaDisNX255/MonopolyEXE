@@ -2,6 +2,7 @@
 local Font = require("scripts/monopoly/font")
 local Mystery = require("scripts/monopoly/mystery")
 local V = {}
+local Opponents=require("scripts/monopoly/opponent_hud")
 local BOARD = "Table1"
 local Direction = require("scripts/libs/direction")
 local DEV_IDS = {[2]=43,[3]=44,[5]=45,[7]=46,[9]=48,[10]=49,
@@ -25,7 +26,11 @@ local function attempt(label, fn)
 end
 
 V.preload = Font.preload
-V.clear_hud = Font.clear
+function V.clear_hud(p,disconnected)
+    Opponents.clear(p,disconnected)
+    Font.clear(p,disconnected)
+end
+V.refresh_opponents=Opponents.refresh
 
 -- Bright colored HUD lettering with a small dark shadow, so labels remain
 -- legible over changing board backgrounds. Keep cash digits untouched.
@@ -165,6 +170,7 @@ function V.begin(g)
         Font.allocate(p)
         V.update_money(p)
     end
+    V.refresh_opponents(g)
 end
 
 -- Only successful purchases change ownership tiles.

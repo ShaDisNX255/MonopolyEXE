@@ -8,8 +8,8 @@ R.topics={
         "Everyone starts with 1500 Zenny. Turn order is random. On your turn, use the menu to roll, use a chip, manage properties or trade.",
     }},
     {title="MOVEMENT AND MONEY",pages={
-        "Roll a die to advance 1 to 6 spaces. Passing START gives you 250 Zenny. Landing on an empty corner has no extra effect.",
-        "A turn decision lasts 60 seconds. If you run out of time, you automatically roll. Purchase and trade offers have their own shorter timers.",
+        "Roll a die to advance 1 to 6 spaces. Passing START gives you 250 Zenny. Landing on any of the three other corners opens a Battle Chip shop.",
+        "Your pre-roll decisions share one 60-second countdown. If you run out of time, you automatically roll. Property purchases and shop visits have their own timers.",
     }},
     {title="PROPERTIES",pages={
         "Land on an unowned property to buy it, if you have enough Zenny. If you decline or time out, it remains available.",
@@ -30,7 +30,8 @@ R.topics={
         "Use one Battle Chip per turn. Attack chips make opponents lose Zenny, and some push or slow them. Check the marked tiles before confirming.",
         "Barrier absorbs up to 50Z of one attack and blocks its push. Invis protects you for the next two own-turn cycles, but blocks new chip rewards. AntiDmg counters an attack for 100Z.",
         "NorthWind removes opponents' defenses. FullCust lets you reroll after rolling. AreaSteal can take an opponent's property instead of paying rent.",
-        "Forced movement from a chip does not grant START or Mystery Data rewards. If pushed onto an opponent's property, you must pay rent.",
+        "Landing on a shop lets you buy one chip in 30 seconds. Trailing players get better stock based on net worth. First-place ties get basic stock.",
+        "Buying replaces your held chip. You cannot receive new chips while Invis is active. Forced movement does not open shops or grant START or Mystery Data rewards. If pushed onto an opponent's property, you must pay rent.",
     }},
     {title="WINNING AND LEAVING",pages={
         "The match ends when someone cannot pay what they owe or the chosen round limit is reached. The player with the highest net worth wins; bankrupt players rank last.",
