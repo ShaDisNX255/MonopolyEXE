@@ -3,6 +3,11 @@ local C=require("scripts/monopoly/config")
 local E=require("scripts/monopoly/economy")
 local Chips=require("scripts/monopoly/chips")
 local S={}
+local GREEN={r=0,g=100,b=48,color_mode=2}
+local RED={r=155,g=42,b=42,color_mode=2}
+local function price_tint(p,entry)
+    return p.money>=entry.price and GREEN or RED
+end
 function S.preload(id)
     for _,entry in ipairs(C.shop_stock) do
         local path="/server/assets/chips/previews/"..entry.chip..".png"
@@ -47,7 +52,7 @@ function S.open(g,p,valid,finish)
     for _,entry in ipairs(S.stock(g,p)) do
         by_id[entry.chip]=entry
         rows[#rows+1]={id=entry.chip,text=entry.chip,right=entry.price.."Z",
-            tint=p.money<entry.price and {r=155,g=42,b=42,color_mode=2} or nil}
+            right_tint=price_tint(p,entry)}
     end
     rows[#rows+1]={id="exit",text="EXIT"}
     local function profile(row)
@@ -59,7 +64,7 @@ function S.open(g,p,valid,finish)
         elseif p.money<entry.price then lines[#lines+1]="NOT ENOUGH Z"
         elseif p.chip then lines[#lines+1]="REPLACES CHIP" end
         return {title=entry.chip,texture="/server/assets/chips/previews/"..entry.chip..".png",
-            lines=lines,price=entry.price}
+            lines=lines,price=entry.price,price_tint=price_tint(p,entry)}
     end
     local browse
     browse=function(seconds,initial)

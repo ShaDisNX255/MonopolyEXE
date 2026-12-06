@@ -815,12 +815,14 @@ local function resolve_mystery(g,p,color)
     end)
 end
 
-local function landing_message(g, p, message)
+local SET_GREEN={r=0,g=100,b=48,color_mode=2}
+local SET_STYLE={title_tint=SET_GREEN,info_tint=SET_GREEN}
+local function landing_message(g, p, message, full_set)
     g.phase = "landing_message"
-    Dialog.notice(g,p,"PROPERTY",message,function()
+    Dialog.notice(g,p,full_set and "COLOR SET COMPLETE" or "PROPERTY",message,function()
         if not is_turn(g,p,"landing_message") then return end
         complete_turn(g, p)
-    end)
+    end,full_set and SET_STYLE or nil)
 end
 
 resolve_landing=function(g, p)
@@ -873,8 +875,16 @@ resolve_landing=function(g, p)
             "Z. NOT ENOUGH ZENNY!")
     else
         g.phase = "purchase"
-        Dialog.ask(g,p,"BUY PROPERTY","BUY "..info.name.." FOR "..
-            info.price.."Z? RENT "..info.rent.."Z.",Config.purchase_seconds,function(response)
+        local completes_set=false
+        for other,property in pairs(Config.properties) do
+            if other~=space and property.group==info.group and g.owners[other]==p then
+                completes_set=true; break
+            end
+        end
+        local rent=info.rent*(completes_set and 2 or 1)
+        local question="BUY "..info.name.." FOR "..info.price.."Z? RENT "..rent.."Z."
+        if completes_set then question=question.." COMPLETES COLOR SET!" end
+        Dialog.ask(g,p,completes_set and "COMPLETE COLOR SET" or "BUY PROPERTY",question,Config.purchase_seconds,function(response)
             if not is_turn(g,p,"purchase") then return end
             if response ~= 1 then
                 log("P" .. p.seat .. " declined property " .. space)
@@ -891,8 +901,8 @@ resolve_landing=function(g, p)
             log("P" .. p.seat .. " bought property " .. space .. " for " ..
                 info.price .. "Z; balance " .. p.money .. "; full set " .. tostring(full_set))
             landing_message(g, p, full_set and
-                "COLOR SET COMPLETE! BASE RENT DOUBLED!" or (info.name .. " PURCHASED!"))
-        end,1) -- Highlight YES; deadline and Cancel still decline.
+                "COLOR SET COMPLETE! BASE RENT DOUBLED!" or (info.name .. " PURCHASED!"),full_set)
+        end,1,completes_set and SET_STYLE or nil) -- YES highlighted; timeout still declines.
     end
 end
 
@@ -1321,6 +1331,8 @@ Net:on("tick", function(event)
     local dt = event.delta_time
     -- Expire timers before queued Confirm callbacks on the same tick.
     local before=game
+    -- Cosmetic elapsed time is driven by the server tick, frozen on pause.
+    if before and not before.paused then before.ui_elapsed=(before.ui_elapsed or 0)+dt end
     if before and not before.paused and Dialog.tick(before,dt) then
         if game==before then
             Visuals.show_timer(before,Dialog.remaining(before))

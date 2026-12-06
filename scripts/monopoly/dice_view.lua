@@ -10,6 +10,10 @@ local WHITE={r=225,g=241,b=255,color_mode=2}
 local GOLD={r=255,g=213,b=96,color_mode=2}
 local PURPLE={r=219,g=161,b=255,color_mode=2}
 local MINT={r=158,g=246,b=177,color_mode=2}
+local RED={r=255,g=115,b=105,color_mode=2}
+local function result_tint(s)
+    return s.die==1 and RED or (s.die==6 and MINT or GOLD)
+end
 local Z=235
 local function attempt(fn,...)
     if not fn then return false end
@@ -34,11 +38,18 @@ local function text(p,line,value,y,scale,tint)
         {z=Z+2,tint=tint,shadow=true})
 end
 local function draw_state(g,s,state)
+    local r,gc,b=s.r,s.g,s.b
+    -- Only ordinary white dice change face tint at the extremes.
+    -- Preserve infection and beneficial-effect colors on special dice.
+    if s.settled and r==255 and gc==255 and b==255 then
+        if s.die==1 then r,gc,b=255,145,145
+        elseif s.die==6 then r,gc,b=134,255,145 end
+    end
     for _,p in ipairs(g.players) do
         if s.allocated[p] then
             attempt(Net.player_draw_sprite,p.player_id,ID,{
                 id=ID.."_obj",x=240,y=127,z=Z,sx=3,sy=3,anim_state=state,
-                r=s.r,g=s.g,b=s.b,color_mode=0})
+                r=r,g=gc,b=b,color_mode=0})
         end
     end
 end
@@ -69,7 +80,7 @@ local function restore_view(g,s)
         if s.modifier=="hpmemory" then text(p,"modifier","HPMEMORY PLUS 2",183,1.25,MINT)
         elseif s.modifier=="bugfrag" then text(p,"modifier","BUGFRAG 1 TO 3",183,1.25,PURPLE)
         elseif s.extra then text(p,"modifier","FULLENERGY",183,1.25,MINT) end
-        if s.settled then text(p,"total","TOTAL "..s.total,205,2,GOLD) end
+        if s.settled then text(p,"total","TOTAL "..s.total,205,2,result_tint(s)) end
     end
     draw_state(g,s,s.settled and ("ROLL_"..s.die) or "ROLL_ANIMATION")
 end
@@ -104,7 +115,7 @@ function D.tick(g,delta)
         draw_state(g,s,"ROLL_"..s.die)
         sound(g,C.dice_stop_sfx)
         for _,p in ipairs(g.players) do
-            text(p,"total","TOTAL "..s.total,205,2,GOLD)
+            text(p,"total","TOTAL "..s.total,205,2,result_tint(s))
         end
         return
     end
