@@ -3,6 +3,13 @@ local C=require("scripts/monopoly/config")
 local E=require("scripts/monopoly/economy")
 local Chips=require("scripts/monopoly/chips")
 local S={}
+function S.preload(id)
+    for _,entry in ipairs(C.shop_stock) do
+        local path="/server/assets/chips/previews/"..entry.chip..".png"
+        local ok,err=pcall(Net.provide_asset_for_player,id,path)
+        if not ok then print("[MonopolyEXE] Chip preview preload: "..tostring(err)) end
+    end
+end
 local function stock_tier(g,p)
     local worth=E.net_worth(g,p)
     local ahead,behind=false,false

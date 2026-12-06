@@ -327,6 +327,7 @@ Net:on("player_join", function(event)
     Menu.preload(event.player_id)
     VirusSelect.preload(event.player_id)
     Dice.preload(event.player_id)
+    Shops.preload(event.player_id)
     Net.provide_asset_for_player(event.player_id, MYSTERY_SFX)
     local g=game
     if not g or not g.paused then return end
