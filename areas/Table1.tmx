@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<map version="1.10" tiledversion="1.12.2" orientation="isometric" renderorder="right-down" width="15" height="15" tilewidth="64" tileheight="32" infinite="0" nextlayerid="4" nextobjectid="56">
+<map version="1.10" tiledversion="1.11.2" orientation="isometric" renderorder="right-down" width="15" height="15" tilewidth="64" tileheight="32" infinite="0" nextlayerid="4" nextobjectid="60">
  <properties>
   <property name="Background" value="acdc"/>
   <property name="Name" value="Table1"/>
@@ -9,6 +9,10 @@
  <tileset firstgid="17" source="../assets/tiles/floor.tsx"/>
  <tileset firstgid="20" source="../assets/tiles/MysteryData.tsx"/>
  <tileset firstgid="60" source="../assets/tiles/attack_indicator.tsx"/>
+ <tileset firstgid="66" source="../assets/tiles/building_1.tsx"/>
+ <tileset firstgid="67" source="../assets/tiles/building_2.tsx"/>
+ <tileset firstgid="68" source="../assets/tiles/grass_tile.tsx"/>
+ <tileset firstgid="69" source="../assets/tiles/EXE6_Shortcuts.tsx"/>
  <layer id="1" name="Floor0" width="15" height="15">
   <data encoding="csv">
 1,4,8,10,0,0,0,0,0,0,0,0,0,0,0,
@@ -17,13 +21,13 @@
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,13,2,2,13,0,0,0,0,
-0,0,0,0,0,0,19,12,12,12,12,19,0,0,0,
+0,0,0,0,0,66,0,12,12,12,12,67,0,0,0,
 0,0,0,0,0,9,12,0,0,0,0,12,3,0,0,
 0,0,0,0,0,9,12,0,0,0,0,12,3,0,0,
 0,0,0,0,0,13,12,0,0,0,0,12,16,0,0,
 0,0,0,0,0,6,12,0,0,0,0,12,16,0,0,
-0,0,0,0,0,0,19,12,12,12,12,12,0,0,0,
-0,0,0,0,0,0,0,6,13,11,11,0,0,0,0,
+0,0,0,0,0,0,0,12,12,12,12,12,0,0,0,
+0,0,0,0,0,68,0,6,13,11,11,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 </data>
@@ -141,5 +145,6 @@
   <object id="55" type="Dev12" x="400" y="336">
    <point/>
   </object>
+  <object id="59" gid="73" x="352" y="352" width="64" height="40"/>
  </objectgroup>
 </map>
