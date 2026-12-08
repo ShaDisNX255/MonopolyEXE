@@ -94,7 +94,13 @@ C.test_start_positions={}
 C.selection_seconds=60
 C.reconnect_seconds=60
 C.shop_seconds=30
-C.shop_spaces={[6]=true,[11]=true,[16]=true}
+-- Normal landing only; space 6 is now a neutral corner.
+C.shop_spaces={[11]="HIGSBY'S",[16]="ASTER LAND"}
+-- One roll per Higsby's visit, then 1 or 2 distinct higher-tier chips.
+C.higsby_space=11
+C.higsby_special_chance=3 -- 1 in 3
+C.higsby_special_max=2
+C.higsby_trailing_discount=50
 C.shop_stock={
     {chip="Cannon",price=100,tier=0,lines={"100Z DAMAGE","NEAREST TARGET","STRAIGHT LINE"}},
     {chip="AirShot1",price=100,tier=0,lines={"50Z DAMAGE","PUSH 1 SPACE","STRAIGHT LINE"}},

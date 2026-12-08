@@ -8,7 +8,7 @@ R.topics={
         "Everyone starts with 1500 Zenny. Turn order is random. On your turn, use the menu to roll, use a chip, manage properties or trade.",
     }},
     {title="MOVEMENT AND MONEY",pages={
-        "Roll a die to advance 1 to 6 spaces. Passing START gives you 250 Zenny. Landing on any of the three other corners opens a Battle Chip shop.",
+        "Roll a die to advance 1 to 6 spaces. Passing START gives you 250 Zenny. Higsby's and Aster Land are Battle Chip shops. The green corner has no landing effect.",
         "Your pre-roll decisions share one 60-second countdown. If you run out of time, you automatically roll. Property purchases and shop visits have their own timers.",
     }},
     {title="PROPERTIES",pages={
@@ -30,7 +30,8 @@ R.topics={
         "Use one Battle Chip per turn. Attack chips make opponents lose Zenny, and some push or slow them. Check the marked tiles before confirming.",
         "Barrier absorbs up to 50Z of one attack and blocks its push. Invis protects you for the next two own-turn cycles, but blocks new chip rewards. AntiDmg counters an attack for 100Z.",
         "NorthWind removes opponents' defenses. FullCust lets you reroll after rolling. AreaSteal can take an opponent's property instead of paying rent.",
-        "Landing on a shop lets you buy one chip in 30 seconds. Trailing players get better stock based on net worth. First-place ties get basic stock.",
+        "Landing on a shop lets you buy one chip in 30 seconds. Trailing players get better stock based on net worth. Tied leaders get basic stock by default.",
+        "Higsby's has a one-in-three chance per visit to offer one or two higher-tier chips to any player. Trailing players get 50Z off those chips. Aster Land keeps standard stock and prices.",
         "Buying replaces your held chip. You cannot receive new chips while Invis is active. Forced movement does not open shops or grant START or Mystery Data rewards. If pushed onto an opponent's property, you must pay rent.",
     }},
     {title="WINNING AND LEAVING",pages={
