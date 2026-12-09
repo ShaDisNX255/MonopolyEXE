@@ -869,6 +869,31 @@ complete_turn=function(g, p)
     g.phase, g.elapsed = "landed", 0
 end
 
+-- Both Mystery Data and the grass corner use the same two-slot reward
+-- flow. The chosen chip is captured once, even across reconnects.
+local function award_chip(g,p,chip,title)
+    g.phase="chip_reward"
+    Net.play_sound_for_player(p.player_id,MYSTERY_SFX)
+    local function received(slot,accept)
+        if not is_turn(g,p,"chip_reward") then return end
+        if accept then Chips.store(p,chip,slot) end
+        Visuals.show_chip(p)
+        log(Names.display(p).." found "..chip.."; held "..table.concat(Chips.inventory(p),", "))
+        complete_turn(g,p)
+    end
+    if #Chips.inventory(p)>=Chips.capacity then
+        Inventory.replace(g,p,chip,Config.confirm_seconds,function(slot)
+            received(slot,type(slot)=="number")
+        end)
+    else
+        assert(Chips.store(p,chip))
+        Visuals.show_chip(p)
+        Dialog.notice(g,p,title,"Got "..chip.." Battle Chip!",function()
+            received(nil,false)
+        end)
+    end
+end
+
 local function resolve_mystery(g,p,color)
     g.phase="mystery_access"
     Dialog.notice(g,p,"MYSTERY DATA","Accessing mystery data...",function()
@@ -878,27 +903,7 @@ local function resolve_mystery(g,p,color)
             if not Config.use_custom_menus or not Chips.can_receive(p) then
                 reward={kind="money",amount=Config.blocked_chip_cash[color]}
             else
-                local chip=Chips.choose(color)
-                g.phase="chip_reward"
-                Net.play_sound_for_player(p.player_id,MYSTERY_SFX)
-                local function received(slot,accept)
-                    if not is_turn(g,p,"chip_reward") then return end
-                    if accept then Chips.store(p,chip,slot) end
-                    Visuals.show_chip(p)
-                    log(Names.display(p).." found "..chip.."; held "..table.concat(Chips.inventory(p),", "))
-                    complete_turn(g,p)
-                end
-                if #Chips.inventory(p)>=Chips.capacity then
-                    Inventory.replace(g,p,chip,Config.confirm_seconds,function(slot)
-                        received(slot,type(slot)=="number")
-                    end)
-                else
-                    assert(Chips.store(p,chip))
-                    Visuals.show_chip(p)
-                    Dialog.notice(g,p,"CHIP REWARD","Got "..chip.." Battle Chip!",function()
-                        received(nil,false)
-                    end)
-                end
+                award_chip(g,p,Chips.choose(color),"CHIP REWARD")
                 return
             end
         end
@@ -933,6 +938,10 @@ end
 
 resolve_landing=function(g, p)
     local space = p.position
+    if space==Config.grass_space then
+        award_chip(g,p,Chips.choose("grass"),"FREE CHIP")
+        return
+    end
     local color=Mystery.color(g,space)
     if color then resolve_mystery(g,p,color); return end
     if Config.shop_spaces[space] then
@@ -945,7 +954,7 @@ resolve_landing=function(g, p)
     end
     local info = Config.properties[space]
     if not info then
-        -- START and the green corner have no extra landing rewards.
+        -- START has no extra landing reward beyond the pass bonus.
         complete_turn(g, p)
         return
     end

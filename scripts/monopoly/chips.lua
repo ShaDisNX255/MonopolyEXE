@@ -80,7 +80,7 @@ function B.can_use(p,chip)
         and C.chips[chip]~=nil and B.has(p,chip)
 end
 function B.can_store(p,chip,slot)
-    if p.bankrupt or p.disqualified or not C.chips[chip] or not B.can_receive(p) then return false end
+    if p.bankrupt or p.disqualified or not C.chips[chip] then return false end
     local list=B.inventory(p)
     if #list<B.capacity then return slot==nil end
     return type(slot)=="number" and slot%1==0 and list[slot]~=nil and list[slot]~=chip
@@ -105,6 +105,8 @@ function B.choose(color,random)
     local n=(random or math.random)(1,total)
     for _,r in ipairs(pool) do n=n-r.weight; if n<=0 then return r.chip end end
 end
+-- Invis interferes with free Mystery Data chip rewards, not purchases
+-- or the dedicated grass-corner gift.
 function B.can_receive(p) return p.shield~="invis" end
 function B.defend(p,chip)
     local shield=C.chips[chip].shield

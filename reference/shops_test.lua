@@ -13,10 +13,10 @@ assert(S.buy(g,r,C.shop_stock[14]) and r.money==700 and Chips.has(r,"AreaSteal")
 assert(S.buy(g,r,C.shop_stock[14]) and r.money==400)
 assert(not S.buy(g,r,C.shop_stock[14],nil,1))
 r.shield="invis"
-assert(not S.buy(g,r,C.shop_stock[1]))
-r.shield=nil
 r.chip_used=true
 assert(S.buy(g,r,C.shop_stock[1],nil,1) and r.chip_used and r.money==300)
+assert(r.shield=="invis" and not Chips.can_receive(r))
+r.shield=nil
 r.money=50
 assert(not S.buy(g,r,C.shop_stock[2]))
 q.money=2000
@@ -75,3 +75,17 @@ assert(S.buy(g,r,lookup(last,"AreaSteal"),last) and r.money==750)
 assert(S.buy(g,r,lookup(last,"AreaSteal"),last) and r.money==500)
 assert(not S.buy(g,r,lookup(last,"AreaSteal"),last,1))
 print("Higsby's chance, ties, discounts, uniqueness and snapshot tests passed")
+
+-- Same turn Invis was activated, with an empty inventory and both stores.
+for _,space in ipairs({11,16}) do
+    p.money=1500; p.position=space
+    Chips.begin(p)
+    assert(Chips.store(p,"Invis"))
+    assert(Chips.defend(p,"Invis"))
+    assert(#Chips.inventory(p)==0 and p.chip_used and not Chips.can_receive(p))
+    local stock=S.visit_stock(g,p,space,function() return 2 end)
+    assert(S.buy(g,p,stock[1],stock))
+    assert(p.money==1400 and Chips.has(p,"Cannon") and p.shield=="invis")
+    assert(p.invis_remaining==C.invis_turns and not Chips.can_use(p,"Cannon"))
+end
+print("Invis shop purchases passed")

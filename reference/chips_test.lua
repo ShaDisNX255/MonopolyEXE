@@ -90,3 +90,27 @@ assert(not B.can_use(p2,"Cannon"))
 B.begin_turn(p2)
 assert(B.consume(p2,"Cannon") and #B.inventory(p2)==0)
 print("Two-slot chip inventory tests passed")
+
+-- Every grass roll maps to exactly one of all 14 chips with configured odds.
+local counts={}
+for roll=1,100 do
+    local chip=B.choose("grass",function(lo,hi)
+        assert(lo==1 and hi==100); return roll
+    end)
+    counts[chip]=(counts[chip] or 0)+1
+end
+local tier_counts={[0]=0,[1]=0,[2]=0}
+for _,entry in ipairs(C.shop_stock) do
+    assert(counts[entry.chip]>0)
+    tier_counts[entry.tier]=tier_counts[entry.tier]+counts[entry.chip]
+end
+assert(tier_counts[0]==70 and tier_counts[1]==24 and tier_counts[2]==6)
+assert(counts.AreaSteal==1 and counts.AntiDmg==2)
+local grass=player(1,C.grass_space)
+assert(B.store(grass,"Invis") and B.defend(grass,"Invis"))
+assert(not B.can_receive(grass))
+assert(B.store(grass,B.choose("grass",function() return 100 end)))
+assert(B.has(grass,"AreaSteal") and grass.shield=="invis" and grass.chip_used)
+assert(B.store(grass,"Cannon") and not B.store(grass,"Sword"))
+assert(B.store(grass,"Sword",2) and B.has(grass,"Sword"))
+print("Grass chip probability and inventory tests passed")
