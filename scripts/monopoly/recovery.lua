@@ -17,6 +17,18 @@ function R.find(g,secret)
             and not p.rejoining and p.secret==secret then return p end
     end
 end
+function R.claim(g,secret,id,transfer_grace)
+    local p=R.find(g,secret)
+    if not p then return end
+    p.player_id=id
+    p.rejoining=true
+    p.arrived=false
+    if not p.transfer_grace_used then
+        p.reconnect_left=math.max(p.reconnect_left,transfer_grace or 15)
+        p.transfer_grace_used=true
+    end
+    return p
+end
 function R.waiting(g)
     for _,p in ipairs(g.players) do
         if p.offline and not p.forfeit_pending then return true end
