@@ -15,7 +15,7 @@ assert(#g.players==2 and #A.all(g)==3 and A.find(g,"b")==q)
 assert(R.next_index(g)==3)
 assert(#E.standings(g)==2)
 assert(not R.waiting(g))
-q.offline=true
+q.offline=true; q.secret="eliminated-identity"
 assert(not R.waiting(g) and not R.find(g,q.secret))
 assert(A.remove(g,q) and not A.remove(g,q))
 assert(#A.all(g)==2 and not A.find(g,"b"))

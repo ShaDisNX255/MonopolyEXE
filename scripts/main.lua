@@ -1295,6 +1295,7 @@ release_player=function(g,p,bankruptcy)
         -- The seat has already been removed from every gameplay collection.
         -- Leave the client's input locked and keep its original lobby return point.
         Audience.add(g,p)
+        p.timer_text=nil
         Net.lock_player_input(p.player_id)
         Visuals.show_spectator(p)
     elseif online then
@@ -1329,7 +1330,12 @@ settle_bankruptcy=function(g)
     for _,p in ipairs(Audience.all(g)) do
         Net.track_with_player_camera(p.player_id,tracked.bot_id)
     end
-    if #g.players>0 then Visuals.show_turn(g,tracked) end
+    if g.active and not g.active.disqualified then Visuals.show_turn(g,g.active)
+    else
+        for _,p in ipairs(g.spectators or {}) do
+            Font.erase(p,"turn",false)
+        end
+    end
     Visuals.refresh_opponents(g)
     if #g.players==1 then show_results(g,reason); return true end
     return false

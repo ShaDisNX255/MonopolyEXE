@@ -90,3 +90,22 @@ D.tick(g,C.dice_spin_seconds)
 assert(tints.p[3]==255 and tints.p[2]<tints.p[1])
 D.clear(g)
 print("Extreme dice face colors passed")
+
+-- Read-only viewer can leave mid-roll without stopping the shared animation.
+local Audience=require("scripts/monopoly/audience")
+local spectator={player_id="spectator",seat=3,disqualified=true}
+Audience.add(g,spectator)
+local completed=0
+D.start(g,p,4,nil,4,false,function() completed=completed+1 end)
+assert(frames.spectator=="ROLL_ANIMATION")
+assert(allocated["spectator:monopoly_dice_face"])
+assert(Audience.remove(g,spectator))
+D.remove_viewer(g,spectator,false)
+assert(not allocated["spectator:monopoly_dice_face"])
+assert(labels["spectator:dice_title"]==nil)
+assert(completed==0 and g.dice_view)
+D.tick(g,C.dice_spin_seconds)
+assert(frames[p.player_id]=="ROLL_4" and frames[q.player_id]=="ROLL_4")
+D.tick(g,C.dice_hold_seconds)
+assert(completed==1 and next(allocated)==nil and next(labels)==nil)
+print("Spectator dice departure mock test passed")
