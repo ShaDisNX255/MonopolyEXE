@@ -68,9 +68,8 @@ function S.visit_stock(g,p,space,random)
     end
     return rows
 end
-function S.buy(g,p,entry,visit_stock)
-    if p.bankrupt or p.disqualified or p.money<entry.price or p.chip==entry.chip
-        or not Chips.can_receive(p) then return false end
+function S.buy(g,p,entry,visit_stock,slot)
+    if p.money<entry.price or not Chips.can_store(p,entry.chip,slot) then return false end
     local found=false
     -- The visit snapshot is server-owned and retained through confirmation,
     -- cancellation and reconnect. Never reroll a special when validating a buy.
@@ -78,13 +77,14 @@ function S.buy(g,p,entry,visit_stock)
         if allowed==entry then found=true; break end
     end
     if not found then return false end
+    if not Chips.store(p,entry.chip,slot) then return false end
     p.money=p.money-entry.price
-    p.chip=entry.chip
     return true
 end
 function S.open(g,p,valid,finish)
     local Dialog=require("scripts/monopoly/timed_dialog")
     local V=require("scripts/monopoly/visuals")
+    local Inventory=require("scripts/monopoly/inventory")
     local title=assert(C.shop_spaces[p.position],"Not a shop space")
     if not Chips.can_receive(p) then
         Dialog.notice(g,p,title,"INVIS PREVENTS YOU FROM RECEIVING CHIPS!",finish)
@@ -103,9 +103,8 @@ function S.open(g,p,valid,finish)
         if not entry then return end
         local lines={}
         for _,line in ipairs(entry.lines) do lines[#lines+1]=line end
-        if p.chip==entry.chip then lines[#lines+1]="ALREADY OWNED"
-        elseif p.money<entry.price then lines[#lines+1]="NOT ENOUGH Z"
-        elseif p.chip then lines[#lines+1]="REPLACES CHIP" end
+        if p.money<entry.price then lines[#lines+1]="NOT ENOUGH Z"
+        elseif #Chips.inventory(p)>=Chips.capacity then lines[#lines+1]="INVENTORY FULL" end
         return {title=entry.chip,texture="/server/assets/chips/previews/"..entry.chip..".png",
             lines=lines,price=entry.price,price_tint=price_tint(p,entry)}
     end
@@ -121,20 +120,35 @@ function S.open(g,p,valid,finish)
             local entry=by_id[choice]
             local left=token and token.remaining or 0
             if not entry or left<=0 then finish(); return end
-            if p.money<entry.price or p.chip==entry.chip or not Chips.can_receive(p) then
+            if p.money<entry.price or not Chips.can_receive(p) then
                 browse(left,choice); return
             end
-            local confirm
-            local question="BUY "..entry.chip.." FOR "..entry.price.."Z?"
-            if p.chip then question=question.." REPLACE "..p.chip.."?" end
-            confirm=Dialog.ask(g,p,"BUY CHIP",question,left,function(answer)
+            local function confirm_purchase(seconds,slot)
                 if not valid() then return end
-                if answer==1 and S.buy(g,p,entry,stock) then
-                    V.update_money(p); V.show_chip(p)
-                    print("[MonopolyEXE] P"..p.seat.." bought chip "..entry.chip.." for "..entry.price.."Z")
-                    finish()
-                else browse(confirm and confirm.remaining or 0,choice) end
-            end)
+                if seconds<=0 then finish(); return end
+                local question="BUY "..entry.chip.." FOR "..entry.price.."Z?"
+                if slot then question=question.." REPLACE "..Chips.inventory(p)[slot].."?" end
+                local confirm
+                confirm=Dialog.ask(g,p,"BUY CHIP",question,seconds,function(answer)
+                    if not valid() then return end
+                    if answer==1 and S.buy(g,p,entry,stock,slot) then
+                        V.update_money(p); V.show_chip(p)
+                        print("[MonopolyEXE] "..p.name.." bought chip "..entry.chip.." for "..entry.price.."Z")
+                        finish()
+                    else browse(confirm and confirm.remaining or 0,choice) end
+                end)
+            end
+            if #Chips.inventory(p)<Chips.capacity then confirm_purchase(left)
+            else
+                local replace
+                replace=Inventory.replace(g,p,entry.chip,left,function(slot)
+                    if not valid() then return end
+                    local remaining=replace and replace.remaining or 0
+                    if remaining<=0 then finish()
+                    elseif Chips.can_store(p,entry.chip,slot) then confirm_purchase(remaining,slot)
+                    else browse(remaining,choice) end
+                end)
+            end
         end)
     end
     browse(C.shop_seconds)

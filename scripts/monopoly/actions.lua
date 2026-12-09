@@ -5,6 +5,7 @@ local Economy=require("scripts/monopoly/economy")
 local Config=require("scripts/monopoly/config")
 local Visuals=require("scripts/monopoly/visuals")
 local A={}
+local Names=require("scripts/monopoly/names")
 local function notice(ctx,text)
     if not ctx.valid() then return end
     Dialog.notice(ctx.g,ctx.p,"TURN ACTION",text,function()
@@ -128,7 +129,7 @@ local function offer(ctx,b,t)
     local give,want=describe(t.give),describe(t.want)
     if t.money>0 then give=(t.give and give.." AND " or "")..t.money.."Z"
     elseif t.money<0 then want=(t.want and want.." AND " or "")..(-t.money).."Z" end
-    Dialog.ask(g,a,"CONFIRM OFFER","OFFER P"..b.seat.." "..give.." FOR "..want.."?",
+    Dialog.ask(g,a,"CONFIRM OFFER","OFFER "..Names.display(b).." "..give.." FOR "..want.."?",
         Config.confirm_seconds,function(response)
         if not ctx.valid() then return end
         if response~=1 then ctx.back(); return end
@@ -156,13 +157,14 @@ local function offer(ctx,b,t)
             notice(ctx,"TRADE ACCEPTED!")
         end
         local rows=review_rows(g,"GET",t.give,math.max(0,t.money))
+        table.insert(rows,1,{id="sender",text="FROM "..Names.short(a,15),enabled=false,info=true})
         for _,row in ipairs(review_rows(g,"GIVE",t.want,math.max(0,-t.money))) do
             rows[#rows+1]=row
         end
         rows[#rows+1]={id="accept",text="ACCEPT",tint={r=0,g=100,b=48,color_mode=2}}
         rows[#rows+1]={id="decline",text="DECLINE",tint={r=155,g=35,b=35,color_mode=2}}
         Dialog.open(g,b,{
-            title="OFFER FROM P"..a.seat,font_owner=b,property_preview=true,
+            title="TRADE OFFER",font_owner=b,property_preview=true,
             rows=rows,on_cursor_change=function(row) preview(review,row) end,
         },Config.trade_seconds,"decline",function(choice) resolve(choice=="accept") end)
     end)
@@ -208,7 +210,7 @@ function A.trade(ctx)
     local g,a=ctx.g,ctx.p
     local partners={}
     for _,b in ipairs(g.players) do
-        if b~=a then partners[#partners+1]={id=b,text="PLAYER "..b.seat} end
+        if b~=a then partners[#partners+1]={id=b,text=Names.short(b,20)} end
     end
     select(ctx,"TRADE WITH",partners,function(b)
         select(ctx,"TRADE TYPE",{

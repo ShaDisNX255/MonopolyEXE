@@ -4,10 +4,10 @@ local B=require("scripts/monopoly/chips")
 local P=require("scripts/monopoly/attack_preview")
 local C=require("scripts/monopoly/config")
 local Menu=require("scripts/monopoly/menu")
+local Inventory=require("scripts/monopoly/inventory")
 local M={}
-function M.open(ctx)
+local function aim(ctx,chip)
     local g,p=ctx.g,ctx.p
-    local chip=p.chip
     if not ctx.valid() or not B.can_use(p,chip) then return end
     local info=C.chips[chip]
     local function reset()
@@ -73,5 +73,18 @@ function M.open(ctx)
         property_preview=not not info.range,on_cursor_change=preview,
         on_confirm=confirm,on_cancel=back})
     if not opened then back() end
+end
+function M.open(ctx)
+    if not ctx.valid() then return end
+    local function browse()
+        if not ctx.valid() then return end
+        Inventory.open(ctx,function(chip)
+            local selected={}
+            for k,v in pairs(ctx) do selected[k]=v end
+            selected.back=browse
+            aim(selected,chip)
+        end)
+    end
+    browse()
 end
 return M

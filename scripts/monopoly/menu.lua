@@ -63,7 +63,7 @@ local function draw_profile(s)
     end
     s.profile_key=key
     -- Title sits inside the top header, clear of the baked-in arrow.
-    Font.draw(s.font,"shop_profile_title",data and data.title or "LEAVE SHOP",
+    Font.draw(s.font,"shop_profile_title",data and data.title or (s.profile_back or "LEAVE SHOP"),
         PROFILE_X+24,PROFILE_Y+4,1.35,{z=Z+1,tint=TITLE})
     for i=1,6 do
         if data and data.lines[i] then
@@ -77,15 +77,17 @@ local function draw_profile(s)
         local art_y=PROFILE_Y+math.floor((13+39/2)*PROFILE_SCALE-48*CHIP_SCALE/2)
         UI.draw(s,"chip_"..key,data.texture,
             {x=art_x,y=art_y,z=Z+2,sx=CHIP_SCALE,sy=CHIP_SCALE})
+        if data.price~=nil then
         local price=data.price.."Z"
         local price_scale=1.35
         local price_x=PROFILE_X+math.floor(PROFILE_W*PROFILE_SCALE)-12-math.ceil(#price*7*price_scale)
         Font.draw(s.font,"shop_profile_price",price,price_x,
             PROFILE_Y+math.floor(PROFILE_H*PROFILE_SCALE)-20,price_scale,
             {z=Z+1,tint=data.price_tint or {r=0,g=100,b=48,color_mode=2}})
+        else Font.erase(s.font,"shop_profile_price",false) end
     else
         Font.erase(s.font,"shop_profile_price",false)
-        Font.draw(s.font,"shop_desc_1","END VISIT",PROFILE_X+100,PROFILE_Y+36,1.1,{z=Z+1,tint=TITLE})
+        Font.draw(s.font,"shop_desc_1",s.profile_back and "RETURN" or "END VISIT",PROFILE_X+100,PROFILE_Y+36,1.1,{z=Z+1,tint=TITLE})
     end
 end
 local function cursor_changed(s)
@@ -206,7 +208,7 @@ function M.open(id, spec)
         visible=visible,large=spec.large,live=spec.live,
         font=spec.font_owner or {player_id=id}, owns_font=not spec.font_owner,
         arm=ARM_SECONDS,on_cursor_change=spec.on_cursor_change,
-        on_horizontal=spec.on_horizontal,profile=spec.profile,
+        on_horizontal=spec.on_horizontal,profile=spec.profile,profile_back=spec.profile_back,
         x=X,y=Y,scale=PANEL_SCALE,text_scale=1.5}
     if spec.profile then
         -- Slightly narrower list keeps both panels inside the 480px screen.

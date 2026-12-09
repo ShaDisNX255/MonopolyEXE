@@ -107,7 +107,7 @@ function D.stop_turn(g)
     g.turn_remaining,g.turn_expire=nil,nil
 end
 local function turn_running(g)
-    return g.phase=="question" and g.turn_remaining~=nil
+    return g.phase=="question" and g.turn_remaining~=nil and not g.trade_wait
 end
 function D.remaining(g)
     if turn_running(g) then return math.ceil(math.max(0,g.turn_remaining)) end
