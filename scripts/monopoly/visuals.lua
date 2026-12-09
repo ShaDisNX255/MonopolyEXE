@@ -5,6 +5,7 @@ local V = {}
 local Opponents=require("scripts/monopoly/opponent_hud")
 local Chips=require("scripts/monopoly/chips")
 local Names=require("scripts/monopoly/names")
+local Audience=require("scripts/monopoly/audience")
 local BOARD = "Table1"
 local Direction = require("scripts/libs/direction")
 local DEV_IDS = {[2]=43,[3]=44,[5]=45,[7]=46,[9]=48,[10]=49,
@@ -39,6 +40,16 @@ V.refresh_opponents=Opponents.refresh
 local GOLD={r=255,g=213,b=96,color_mode=2}
 local CYAN={r=134,g=220,b=255,color_mode=2}
 local MINT={r=158,g=246,b=177,color_mode=2}
+function V.show_spectator(p)
+    Font.allocate(p)
+    Font.draw(p,"spectator","SPECTATING",8,42,1.65,{tint=GOLD,shadow=true})
+    Font.draw(p,"spectator_leave","CANCEL TO LEAVE",8,88,1,{tint=CYAN,shadow=true})
+end
+function V.show_spectator_result(p,headline)
+    local scale=math.min(1.5,464/(math.max(1,#headline)*7))
+    Font.draw(p,"spectator_result",headline,math.max(8,math.floor((480-#headline*7*scale)/2)),125,scale,
+        {z=270,tint=GOLD,shadow=true})
+end
 function V.update_money(p)
     Font.draw(p,"seat","P" .. p.seat,8,42,2,{tint=COLORS[p.seat].tint,shadow=true})
     Font.draw(p,"money",p.money .. "Z",50,40,2,
@@ -73,7 +84,7 @@ end
 -- Draw only on second changes or a half-second color pulse in the last 5s.
 -- The number never disappears and no deadline is altered.
 function V.show_timer(g,seconds)
-    for _,p in ipairs(g.players) do
+    for _,p in ipairs(Audience.all(g)) do
         local frozen=g.trade_wait and g.trade_wait.a==p
         local shown=frozen and math.ceil(math.max(0,g.turn_remaining or 0)) or seconds
         local label=g.trade_wait and not frozen and "TRADE " or "TIME "
@@ -93,7 +104,7 @@ function V.show_timer(g,seconds)
 end
 
 function V.show_turn(g, active)
-    for _, p in ipairs(g.players) do
+    for _, p in ipairs(Audience.all(g)) do
         Font.draw(p, "turn", p == active and "YOUR TURN" or
             ("P" .. active.seat .. " TURN"), 8, 64, 1,
             {tint=p==active and GOLD or CYAN,shadow=true})
@@ -116,7 +127,7 @@ function V.show_pause(g)
     end
     local line="WAITING FOR "..table.concat(seats," ")
     local timer=math.ceil(seconds or 0).."S TO RECONNECT"
-    for _,p in ipairs(g.players) do
+    for _,p in ipairs(Audience.all(g)) do
         if not p.offline and not p.forfeit_pending and Net.is_player(p.player_id) then
             Font.allocate(p)
             if p.timer_text then Font.erase(p,"timer",false); p.timer_text=nil end
@@ -151,7 +162,7 @@ function V.release(g,space)
     g.owners[space],g.levels[space]=nil,nil
 end
 function V.show_results(g)
-    for _, p in ipairs(g.players) do
+    for _, p in ipairs(Audience.all(g)) do
         Font.draw(p, "turn", "GAME OVER", 8, 64, 1,{tint=GOLD,shadow=true})
     end
 end

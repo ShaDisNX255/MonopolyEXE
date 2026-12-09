@@ -35,7 +35,7 @@ R.topics={
         "Buying fills a free chip slot or lets you replace one if both are full. You cannot receive new chips while Invis is active. Forced movement does not open shops or grant START or Mystery Data rewards. If pushed onto an opponent's property, you must pay rent.",
     }},
     {title="WINNING AND LEAVING",pages={
-        "Bankrupt players are eliminated and their properties return to the bank. With two players left, bankruptcy ends the match. Otherwise play continues to the round limit. The highest net worth among survivors wins.",
+        "Bankrupt players are eliminated and their properties return to the bank. If the match continues, they can spectate or press Cancel to leave. With two players left, bankruptcy ends the match. Otherwise play continues to the round limit. The highest net worth among survivors wins.",
         "Net worth includes cash, property purchase prices and development investments. Equal net worth can result in a tie.",
         "If a player disconnects, the match pauses for up to 60 seconds while they reconnect. A player who fails to return forfeits and their properties return to the bank.",
         "You can forfeit from your turn menu. If only one player remains, that player wins. Please do not leave a match just because you are losing!",

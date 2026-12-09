@@ -1,6 +1,7 @@
 -- Compact animated opponent HUD; separate native allocation per seat.
 local Font=require("scripts/monopoly/font")
 local H={}
+local Audience=require("scripts/monopoly/audience")
 local COLORS={{r=255,g=91,b=91,color_mode=2},{r=118,g=238,b=86,color_mode=2},
     {r=97,g=167,b=255,color_mode=2},{r=255,g=116,b=191,color_mode=2}}
 local MINT={r=158,g=246,b=177,color_mode=2}
@@ -31,7 +32,7 @@ function H.clear(viewer,disconnected)
 end
 function H.refresh(g)
     local now=g.ui_elapsed or 0
-    for _,viewer in ipairs(g.players) do
+    for _,viewer in ipairs(Audience.all(g)) do
         if not viewer.offline and not viewer.result_left and not viewer.forfeit_pending and Net.is_player(viewer.player_id) then
             viewer.opponent_hud=viewer.opponent_hud or {}
             local targets={}
