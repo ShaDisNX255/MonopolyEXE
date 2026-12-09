@@ -3,6 +3,7 @@
 local C=require("scripts/monopoly/config")
 local Font=require("scripts/monopoly/font")
 local D={}
+local Names=require("scripts/monopoly/names")
 local TEX="/server/assets/ui/DICE_ROLL.png"
 local ANIM="/server/assets/ui/DICE_ROLL.animation"
 local ID="monopoly_dice_face"
@@ -76,7 +77,7 @@ local function restore_view(g,s)
     for _,p in ipairs(g.players) do
         s.allocated[p]=attempt(Net.player_alloc_sprite,p.player_id,ID,
             {texture_path=TEX,anim_path=ANIM,anim_state="ROLL_ANIMATION"})
-        text(p,"title",s.title,65,1.5,WHITE)
+        text(p,"title",s.title,65,math.min(1.5,464/(#s.title*7)),WHITE)
         if s.modifier=="hpmemory" then text(p,"modifier","HPMEMORY PLUS 2",183,1.25,MINT)
         elseif s.modifier=="bugfrag" then text(p,"modifier","BUGFRAG 1 TO 3",183,1.25,PURPLE)
         elseif s.extra then text(p,"modifier","FULLENERGY",183,1.25,MINT) end
@@ -99,7 +100,7 @@ function D.start(g,active,die,modifier,total,reroll,callback,extra)
     -- Infection takes priority over an extra roll or a FullCust reroll.
     if modifier=="bugfrag" then s.r,s.g,s.b=208,143,255
     elseif modifier=="hpmemory" or extra or reroll then s.r,s.g,s.b=134,255,145 end
-    s.title="P"..active.seat..(reroll and " REROLL" or (extra and " EXTRA ROLL" or " ROLLING"))
+    s.title=Names.short(active,24)..(reroll and " REROLL" or (extra and " EXTRA ROLL" or " ROLLING"))
     s.extra=extra
     g.dice_view=s
     restore_view(g,s)

@@ -55,7 +55,7 @@ function B.aims(p,chip)
     return {1,-1}
 end
 function B.begin(p)
-    p.chip,p.shield=nil,nil
+    p.chips,p.shield={},nil
     p.invis_remaining=0
     p.chip_used=false
 end
@@ -66,13 +66,37 @@ function B.begin_turn(p)
         if p.invis_remaining==0 and p.shield=="invis" then p.shield=nil end
     end
 end
+B.capacity=2
+function B.inventory(p)
+    p.chips=p.chips or {}
+    return p.chips
+end
+function B.has(p,chip)
+    for _,held in ipairs(B.inventory(p)) do if held==chip then return true end end
+    return false
+end
 function B.can_use(p,chip)
-    return not p.bankrupt and not p.chip_used and p.chip==chip and C.chips[chip]~=nil
+    return not p.bankrupt and not p.disqualified and not p.chip_used
+        and C.chips[chip]~=nil and B.has(p,chip)
+end
+function B.can_store(p,chip,slot)
+    if p.bankrupt or p.disqualified or not C.chips[chip] or not B.can_receive(p) then return false end
+    local list=B.inventory(p)
+    if #list<B.capacity then return slot==nil end
+    return type(slot)=="number" and slot%1==0 and list[slot]~=nil and list[slot]~=chip
+end
+function B.store(p,chip,slot)
+    if not B.can_store(p,chip,slot) then return false end
+    local list=B.inventory(p)
+    if slot then list[slot]=chip else list[#list+1]=chip end
+    return true
 end
 function B.consume(p,chip)
     if not B.can_use(p,chip) then return false end
-    p.chip=nil; p.chip_used=true
-    return true
+    for i,held in ipairs(B.inventory(p)) do
+        if held==chip then table.remove(p.chips,i); p.chip_used=true; return true end
+    end
+    return false
 end
 function B.choose(color,random)
     local pool=assert(C.chip_rewards[color])

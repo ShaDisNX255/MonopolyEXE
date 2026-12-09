@@ -3,6 +3,8 @@ local Font = require("scripts/monopoly/font")
 local Mystery = require("scripts/monopoly/mystery")
 local V = {}
 local Opponents=require("scripts/monopoly/opponent_hud")
+local Chips=require("scripts/monopoly/chips")
+local Names=require("scripts/monopoly/names")
 local BOARD = "Table1"
 local Direction = require("scripts/libs/direction")
 local DEV_IDS = {[2]=43,[3]=44,[5]=45,[7]=46,[9]=48,[10]=49,
@@ -53,8 +55,9 @@ function V.show_modifier(p)
 end
 
 function V.show_chip(p)
-    if p.chip then
-        Font.draw(p,"chip","CHIP "..p.chip..(p.chip_used and " LOCKED" or ""),8,100,1,
+    local list=Chips.inventory(p)
+    if #list>0 then
+        Font.draw(p,"chip","CHIPS "..table.concat(list," ")..(p.chip_used and " LOCKED" or ""),8,100,1,
             {tint=GOLD,shadow=true})
     elseif p.chip_used then
         Font.draw(p,"chip","CHIP USED",8,100,1,{tint=GOLD,shadow=true})
@@ -70,16 +73,19 @@ end
 -- Draw only on second changes or a half-second color pulse in the last 5s.
 -- The number never disappears and no deadline is altered.
 function V.show_timer(g,seconds)
-    local text=seconds and ("TIME "..seconds.."S") or nil
-    local pulse=seconds and seconds<=5 and math.floor((g.ui_elapsed or 0)*2)%2==1
-    local key=text and (text..(pulse and " bright" or "")) or nil
     for _,p in ipairs(g.players) do
+        local frozen=g.trade_wait and g.trade_wait.a==p
+        local shown=frozen and math.ceil(math.max(0,g.turn_remaining or 0)) or seconds
+        local label=g.trade_wait and not frozen and "TRADE " or "TIME "
+        local text=shown and (label..shown.."S") or nil
+        local pulse=not frozen and shown and shown<=5 and math.floor((g.ui_elapsed or 0)*2)%2==1
+        local key=text and (text..(frozen and " frozen" or (pulse and " bright" or ""))) or nil
         if not p.offline and not p.result_left and Net.is_player(p.player_id) and p.timer_text~=key then
             p.timer_text=key
             if text then
                 local tint=pulse and {r=255,g=220,b=180,color_mode=2}
-                    or (seconds<=10 and {r=255,g=120,b=100,color_mode=2}
-                    or (seconds<=20 and GOLD or {r=225,g=241,b=255,color_mode=2}))
+                    or (frozen and CYAN or (shown<=10 and {r=255,g=120,b=100,color_mode=2}
+                    or (shown<=20 and GOLD or {r=225,g=241,b=255,color_mode=2})))
                 Font.draw(p,"timer",text,365,42,1.5,{tint=tint,shadow=true})
             else Font.erase(p,"timer",false) end
         end
@@ -104,7 +110,7 @@ function V.show_pause(g)
     local seats,seconds={},nil
     for _,p in ipairs(g.players) do
         if p.offline and not p.forfeit_pending then
-            seats[#seats+1]="P"..p.seat
+            seats[#seats+1]=Names.short(p,10)
             seconds=seconds and math.min(seconds,p.reconnect_left) or p.reconnect_left
         end
     end
@@ -116,7 +122,8 @@ function V.show_pause(g)
             if p.timer_text then Font.erase(p,"timer",false); p.timer_text=nil end
             if p.pause_text~=line or p.pause_timer~=timer then
                 p.pause_text,p.pause_timer=line,timer
-                Font.draw(p,"pause_title",line,math.max(8,math.floor((480-#line*10.5)/2)),125,1.5,
+                local scale=math.min(1.5,464/(#line*7))
+                Font.draw(p,"pause_title",line,math.max(8,math.floor((480-#line*7*scale)/2)),125,scale,
                     {z=270,tint=GOLD,shadow=true})
                 Font.draw(p,"pause_timer",timer,math.floor((480-#timer*10.5)/2),150,1.5,
                     {z=270,tint=CYAN,shadow=true})

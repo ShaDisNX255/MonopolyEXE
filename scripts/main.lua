@@ -17,6 +17,8 @@ local Shops = require("scripts/monopoly/shops")
 local Recovery = require("scripts/monopoly/recovery")
 local Rules = require("scripts/monopoly/rules")
 local Font = require("scripts/monopoly/font")
+local Names = require("scripts/monopoly/names")
+local Inventory = require("scripts/monopoly/inventory")
 
 local LOBBY, BOARD = "default", "Table1"
 local MIN_PLAYERS, MAX_PLAYERS = Config.min_players, Config.max_players
@@ -69,9 +71,10 @@ if rule_spawn then
         direction=Direction.DOWN_LEFT})
 end
 local lobby, game
-local pause_match,try_resume,forfeit_player,tick_recovery
+local pause_match,try_resume,forfeit_player,tick_recovery,release_player,settle_bankruptcy
 local open_player_turn,next_turn,show_results,complete_turn,resolve_landing
 local prompts = {}
+local reconnect_candidates={}
 local return_pending = {} -- Keep late transfer recovery independent of game lifetime.
 local function log(message) print("[MonopolyEXE] " .. message) end
 local function in_area(id, area)
@@ -187,6 +190,11 @@ local function complete_return(id)
         Visuals.clear_hud(p, false)
         Net.unlock_player_camera(id)
         Net.unlock_player_input(id)
+        if p.return_notice then
+            local notice=p.return_notice
+            p.return_notice=nil
+            Net.message_player(id,notice,MUG,MUG_ANIM)
+        end
     end
 end
 local function request_return(p)
@@ -216,6 +224,7 @@ local function finish_game(g, reason, disconnected_id)
     for _, p in ipairs(g.players) do remove_piece(p) end
     Visuals.restore_board(g)
     game = nil
+    reconnect_candidates={}
     for _, p in ipairs(g.players) do
         local id = p.player_id
         if id ~= disconnected_id and Net.is_player(id) then
@@ -276,7 +285,7 @@ local function start_match(l, id, round_limit)
         local test_chip=Config.test_start_chips[seat]
         if test_chip then
             assert(Config.chips[test_chip],"Invalid test start chip")
-            p.chip=test_chip
+            assert(Chips.store(p,test_chip))
         end
         p.lobby_position = copy_pos(Net.get_player_position(p.player_id))
         p.lobby_direction = Net.get_player_direction(p.player_id)
@@ -299,9 +308,10 @@ local function start_match(l, id, round_limit)
             Menu.close(pid,false)
         else finish_menu(pid,token) end
     end
+    reconnect_candidates={}
     lobby, game = nil, g
     local order = {}
-    for _, p in ipairs(g.order) do order[#order+1] = "P" .. p.seat end
+    for _, p in ipairs(g.order) do order[#order+1] = "P"..p.seat.." ("..Names.display(p)..")" end
     log("Starting " .. #g.players .. " player match, " .. round_limit ..
         " rounds; turn order: " .. table.concat(order, ", "))
     for _, p in ipairs(g.players) do
@@ -322,6 +332,10 @@ local function log_connection(kind,id)
 end
 
 Net:on("player_join", function(event)
+    -- Queue before asset preload; identity lookup and transfer occur on tick.
+    if game and game.phase~="results" and game.phase~="ending" then
+        reconnect_candidates[event.player_id]={age=0,game=game}
+    end
     log_connection("PLAYER_JOIN",event.player_id)
     Visuals.preload(event.player_id)
     Menu.preload(event.player_id)
@@ -329,27 +343,82 @@ Net:on("player_join", function(event)
     Dice.preload(event.player_id)
     Shops.preload(event.player_id)
     Net.provide_asset_for_player(event.player_id, MYSTERY_SFX)
-    local g=game
-    if not g or not g.paused then return end
-    local ok,secret=pcall(Net.get_player_secret,event.player_id)
-    local p=ok and Recovery.find(g,secret)
-    if not p then return end
-    -- Keep the same player table (owners, turn order, callbacks reference it).
-    p.player_id=event.player_id
-    p.rejoining=true
-    p.arrived=false
-    Visuals.clear_hud(p,true)
-    p.timer_text,p.pause_text,p.pause_timer=nil,nil,nil
+end)
+
+local function complete_rejoin(g,p)
+    if game~=g or not p.rejoining or p.forfeit_pending then return end
+    p.offline,p.rejoining,p.reconnect_left=nil,nil,nil
+    p.transfer_grace_used,p.rejoin_elapsed,p.rejoin_retry=nil,nil,nil
+    p.arrived=true
     Net.lock_player_input(p.player_id)
-    local point=holding[p.seat]
-    for _,member in ipairs(g.players) do
-        if member.texture then
-            Net.provide_asset_for_player(p.player_id,member.texture)
-            Net.provide_asset_for_player(p.player_id,member.animation)
+    log("P"..p.seat.." ("..Names.display(p)..") reconnected")
+    try_resume(g)
+end
+
+local function poll_reconnect(g,dt)
+    for id,candidate in pairs(reconnect_candidates) do
+        if candidate.game~=g or not Net.is_player(id) then reconnect_candidates[id]=nil
+        else
+            candidate.age=candidate.age+dt
+            if g.paused and candidate.age>=.5 and in_area(id,LOBBY) then
+                candidate.age=0 -- retry lookup at most twice per second
+                local ok,secret=pcall(Net.get_player_secret,id)
+                local p=ok and Recovery.claim(g,secret,id,15)
+                if p then
+                    reconnect_candidates[id]=nil
+                    log("P"..p.seat.." reconnect identity matched; transferring new session")
+                    Visuals.clear_hud(p,true)
+                    p.timer_text,p.pause_text,p.pause_timer=nil,nil,nil
+                    p.rejoin_retry=0
+                    local success=pcall(function()
+                        Net.lock_player_input(id)
+                        local point=holding[p.seat]
+                        for _,member in ipairs(g.players) do
+                            if member.texture then
+                                Net.provide_asset_for_player(id,member.texture)
+                                Net.provide_asset_for_player(id,member.animation)
+                            end
+                        end
+                        Net.transfer_player(id,BOARD,false,point.x,point.y,point.z)
+                    end)
+                    if not success then
+                        p.rejoining=nil
+                        reconnect_candidates[id]={age=0,game=g,reported=true}
+                        pcall(Net.unlock_player_input,id)
+                        log("P"..p.seat.." reconnect transfer failed; retrying")
+                    end
+                    if game~=g or not g.paused then return end
+                elseif not candidate.reported then
+                    candidate.reported=true
+                    local named,name=pcall(Net.get_player_name,id)
+                    log("Reconnect candidate "..Names.display({name=named and name or "Unknown"})..
+                        (ok and type(secret)=="string" and secret~="" and
+                            ": no waiting identity match" or ": identity not available yet"))
+                end
+            end
         end
     end
-    Net.transfer_player(p.player_id,BOARD,false,point.x,point.y,point.z)
-end)
+    -- Usually the transfer event completes rejoin. If the engine omits it,
+    -- a stable board arrival under the authenticated new PID is sufficient.
+    for _,p in ipairs(g.players) do
+        if p.rejoining and not p.forfeit_pending then
+            if in_area(p.player_id,BOARD) then
+                p.rejoin_elapsed=(p.rejoin_elapsed or 0)+dt
+                if p.rejoin_elapsed>=1 then complete_rejoin(g,p); return end
+            elseif in_area(p.player_id,LOBBY) then
+                p.rejoin_elapsed=nil
+                p.rejoin_retry=(p.rejoin_retry or 0)+dt
+                if p.rejoin_retry>=5 then
+                    p.rejoin_retry=0
+                    local point=holding[p.seat]
+                    local success=pcall(Net.transfer_player,p.player_id,BOARD,false,point.x,point.y,point.z)
+                    log("P"..p.seat.." reconnect transfer retry: "..(success and "requested" or "failed"))
+                    if game~=g or not g.paused then return end
+                end
+            else p.rejoin_elapsed=nil end
+        end
+    end
+end
 
 -- WCity tournament-style live lobby: roster + actions, with no chained
 -- question_player dialogs. The original lobby remains a config fallback.
@@ -637,11 +706,7 @@ Net:on("player_area_transfer", function(event)
     if p.rejoining then
         if area~=BOARD then return end
         if p.forfeit_pending then try_resume(g); return end
-        p.offline,p.rejoining,p.reconnect_left=nil,nil,nil
-        p.arrived=true
-        Net.lock_player_input(id)
-        log("P"..p.seat.." reconnected")
-        try_resume(g)
+        complete_rejoin(g,p)
         return
     end
     if p.offline or p.forfeit_pending then return end
@@ -667,7 +732,7 @@ end)
 Net:on("player_disconnect", function(event)
     local id = event.player_id
     log_connection("PLAYER_LEAVE",id)
-    prompts[id], return_pending[id] = nil, nil
+    prompts[id], return_pending[id], reconnect_candidates[id] = nil, nil, nil
     if lobby then leave_lobby(lobby, id) end
     local g=game
     local p=g and find_player(g,id)
@@ -680,9 +745,12 @@ Net:on("player_disconnect", function(event)
         return
     end
     if p.forfeit_pending then Menu.close(id,true); p.rejoining=nil; Visuals.clear_hud(p,true); return end
-    if not p.offline then p.reconnect_left=Config.reconnect_seconds end
+    if not p.offline then
+        p.reconnect_left=Config.reconnect_seconds
+        p.transfer_grace_used=nil
+    end
     p.offline=true
-    p.rejoining=nil
+    p.rejoining,p.rejoin_elapsed,p.rejoin_retry=nil,nil,nil
     pause_match(g,id)
     log("P"..p.seat.." disconnected; waiting for reconnect")
 end)
@@ -709,18 +777,21 @@ show_results=function(g, reason)
     local ranked = Economy.standings(g)
     local winners = {}
     for _, entry in ipairs(ranked) do
-        if entry.rank == 1 then winners[#winners+1] = "P" .. entry.player.seat end
+        if entry.rank == 1 and not entry.player.bankrupt then winners[#winners+1] = Names.display(entry.player) end
     end
-    local headline = #winners == 1 and (winners[1] .. " WINS!") or
-        (table.concat(winners, " AND ") .. " TIE!")
+    local headline = #winners==0 and "NO SOLVENT PLAYERS REMAIN! DRAW!" or
+        (#winners == 1 and (winners[1] .. " WINS!") or (table.concat(winners, " AND ") .. " TIE!"))
     log("Results: " .. reason .. "; " .. headline)
     local messages = {reason .. " " .. headline}
     for _, entry in ipairs(ranked) do
         local p = entry.player
-        local text = entry.rank .. " - P" .. p.seat .. ": " .. entry.worth ..
+        local text = entry.rank .. " - " .. Names.display(p) .. ": " .. entry.worth ..
             "Z NET WORTH (" .. p.money .. "Z CASH)" .. (p.bankrupt and " BANKRUPT" or "")
         messages[#messages+1] = text
         log(text)
+    end
+    for _,entry in ipairs(g.eliminated or {}) do
+        messages[#messages+1]=entry.name.." ELIMINATED: BANKRUPT"
     end
     g.results_remaining = #g.players
     local acknowledged={}
@@ -751,9 +822,7 @@ complete_turn=function(g, p)
     g.trade_wait=nil
     Dialog.clear(g)
     Dialog.stop_turn(g)
-    for _,member in ipairs(g.players) do
-        if member.bankrupt then show_results(g,"P"..member.seat.." IS BANKRUPT!"); return end
-    end
+    if settle_bankruptcy(g) then return end
     g.completed_turns=g.completed_turns+1
     local _,wrapped=Recovery.next_index(g)
     if wrapped and g.round>=g.round_limit then show_results(g,"ROUND LIMIT REACHED!"); return end
@@ -774,23 +843,22 @@ local function resolve_mystery(g,p,color)
                 local chip=Chips.choose(color)
                 g.phase="chip_reward"
                 Net.play_sound_for_player(p.player_id,MYSTERY_SFX)
-                local function received(keep_new)
+                local function received(slot,accept)
                     if not is_turn(g,p,"chip_reward") then return end
-                    if keep_new then p.chip=chip end
+                    if accept then Chips.store(p,chip,slot) end
                     Visuals.show_chip(p)
-                    log("P"..p.seat.." found "..chip.."; held "..tostring(p.chip))
+                    log(Names.display(p).." found "..chip.."; held "..table.concat(Chips.inventory(p),", "))
                     complete_turn(g,p)
                 end
-                if p.chip then
-                    Dialog.ask(g,p,"CHIP REWARD","Got "..chip.."! Replace your "..p.chip.."?",
-                        Config.confirm_seconds,function(response)
-                            if is_turn(g,p,"chip_reward") then received(response==1) end
-                        end)
+                if #Chips.inventory(p)>=Chips.capacity then
+                    Inventory.replace(g,p,chip,Config.confirm_seconds,function(slot)
+                        received(slot,type(slot)=="number")
+                    end)
                 else
-                    p.chip=chip
+                    assert(Chips.store(p,chip))
                     Visuals.show_chip(p)
                     Dialog.notice(g,p,"CHIP REWARD","Got "..chip.." Battle Chip!",function()
-                        if is_turn(g,p,"chip_reward") then received(true) end
+                        received(nil,false)
                     end)
                 end
                 return
@@ -854,7 +922,7 @@ resolve_landing=function(g, p)
             log("P"..p.seat.." paid P"..owner.seat.." "..result.paid..
                 "Z of "..result.due.."Z rent; balance "..p.money)
             if result.bankrupt then complete_turn(g,p)
-            else landing_message(g,p,"PAID P"..owner.seat.." "..result.paid..
+            else landing_message(g,p,"PAID "..Names.display(owner).." "..result.paid..
                 "Z RENT AT "..info.name.."!") end
         end
         if Chips.can_use(p,"AreaSteal") then
@@ -914,7 +982,7 @@ local function execute_chip(g,p,chip,dir,back)
     local plan=info.range and Chips.plan(g,p,chip,dir) or nil
     g.phase="chip_effect"
     Preview.clear(g)
-    local messages={"P"..p.seat.." USED "..chip:upper().."!"}
+    local messages={Names.display(p).." USED "..chip:upper().."!"}
     local queue={}
     if info.shield then
         assert(Chips.defend(p,chip))
@@ -925,7 +993,7 @@ local function execute_chip(g,p,chip,dir,back)
         for _,q in ipairs(g.players) do
             if q~=p and q.shield then
                 Chips.clear_shield(q); count=count+1
-                messages[#messages+1]="P"..q.seat.." LOST DEFENSE!"
+                messages[#messages+1]=Names.display(q).." LOST DEFENSE!"
             end
         end
         if count==0 then messages[#messages+1]="NO DEFENSES TO REMOVE!" end
@@ -934,9 +1002,9 @@ local function execute_chip(g,p,chip,dir,back)
         if #plan.targets==0 then messages[#messages+1]="NO TARGETS HIT!" end
         for _,q in ipairs(plan.targets) do
             local hit=Chips.hit(p,q,info,dir)
-            local text="P"..q.seat.." LOST "..hit.lost.."Z"
+            local text=Names.display(q).." LOST "..hit.lost.."Z"
             if hit.block then text=text.." ("..hit.block..")" end
-            if hit.counter>0 then text=text.."; P"..p.seat.." COUNTERED FOR "..hit.counter.."Z" end
+            if hit.counter>0 then text=text.."; "..Names.display(p).." COUNTERED FOR "..hit.counter.."Z" end
             if hit.slow then text=text.." SLOWED" end
             if hit.push~=0 then
                 queue[#queue+1]={player=q,steps=math.abs(hit.push),
@@ -959,17 +1027,17 @@ local function execute_chip(g,p,chip,dir,back)
         g.phase="chip_message"
         for _,q in ipairs(g.players) do Net.track_with_player_camera(q.player_id,p.bot_id) end
         local remaining=#g.players
+        for _,q in ipairs(g.players) do
+            if q.bankrupt then messages[#messages+1]=Names.display(q).." IS BANKRUPT!" end
+        end
         local text=table.concat(messages," ")
         for _,q in ipairs(g.players) do
             Dialog.notice(g,q,"BATTLE CHIP",text,function()
                 if not is_turn(g,p,"chip_message") then return end
                 remaining=remaining-1
                 if remaining==0 then
-                    for _,member in ipairs(g.players) do
-                        if member.bankrupt then
-                            show_results(g,"P"..member.seat.." IS BANKRUPT!"); return
-                        end
-                    end
+                    if settle_bankruptcy(g) then return end
+                    if p.disqualified then complete_turn(g,p); return end
                     g.phase="question"
                     back()
                 end
@@ -991,10 +1059,10 @@ local function execute_chip(g,p,chip,dir,back)
         end
         g.push_done=function()
             local owner=g.owners[q.position]
-            if owner and owner~=q and not q.bankrupt and not q.disqualified then
+            if owner and owner~=q and not owner.bankrupt and not q.bankrupt and not q.disqualified then
                 local rent=Economy.pay_rent(g,q,q.position)
                 Visuals.update_money(q); Visuals.update_money(owner)
-                messages[#messages+1]="P"..q.seat.." PAID P"..owner.seat..
+                messages[#messages+1]=Names.display(q).." PAID "..Names.display(owner)..
                     " "..rent.paid.."Z FORCED RENT!"
             end
             g.push_target,g.push_done,g.push_direction=nil,nil,nil
@@ -1074,8 +1142,7 @@ open_player_turn=function(g,p,extra,remaining)
         local opened=Menu.open(p.player_id,{
             title=extra and "EXTRA ROLL" or "YOUR TURN",font_owner=p,large=false,
             rows={{id="roll",text="ROLL DICE"},
-                {id="chip",text=p.chip and ("CHIP "..p.chip) or "NO CHIP",
-                    enabled=p.chip~=nil and not p.chip_used},
+                {id="chip",text="USE CHIP",enabled=#Chips.inventory(p)>0},
                 {id="develop",text="PROPERTIES"},{id="trade",text="TRADE",enabled=#g.players>1},
                 {id="end",text="FORFEIT GAME"}},
             on_confirm=function(choice)
@@ -1161,10 +1228,11 @@ pause_match=function(g,disconnected_id)
     Visuals.show_pause(g)
 end
 
-local function release_player(g,p)
+release_player=function(g,p,bankruptcy)
     p.disqualified=true
     p.forfeit_pending=nil
-    g.pause_menus[p]=nil
+    if g.pause_menus then g.pause_menus[p]=nil end
+    if bankruptcy then Dialog.drop_player(g,p) end
     local released={}
     for space,owner in pairs(g.owners) do
         if owner==p then released[#released+1]=space end
@@ -1191,7 +1259,33 @@ local function release_player(g,p)
         elseif in_area(p.player_id,LOBBY) then Net.unlock_player_input(p.player_id)
         else request_return(p) end
     end
-    log("P"..p.seat.." forfeited; properties returned to bank")
+    log("P"..p.seat.." ("..Names.display(p)..") "..(bankruptcy and "bankrupt" or "forfeited").."; properties returned to bank")
+end
+
+-- Resolve all bankrupt participants at a committed action boundary.
+-- With two active players keep the original immediate game-over behavior.
+settle_bankruptcy=function(g)
+    local bankrupt,end_now=Recovery.bankruptcy(g)
+    if #bankrupt==0 then return false end
+    local labels={}
+    for _,p in ipairs(bankrupt) do labels[#labels+1]=Names.display(p) end
+    local reason=table.concat(labels," AND ")..(#labels==1 and " IS BANKRUPT!" or " ARE BANKRUPT!")
+    if end_now then show_results(g,reason); return true end
+    g.eliminated=g.eliminated or {}
+    for _,p in ipairs(bankrupt) do
+        g.eliminated[#g.eliminated+1]={name=Names.display(p),seat=p.seat}
+        p.return_notice="YOU ARE BANKRUPT! YOUR PROPERTIES HAVE RETURNED TO THE BANK."
+        release_player(g,p,true)
+        reflow_tile(g,p.position)
+    end
+    local tracked=g.active
+    if not tracked or tracked.disqualified then tracked=g.players[1] end
+    for _,p in ipairs(g.players) do
+        Net.track_with_player_camera(p.player_id,tracked.bot_id)
+    end
+    Visuals.refresh_opponents(g)
+    if #g.players==1 then show_results(g,reason); return true end
+    return false
 end
 
 local function restore_hud(g)
@@ -1322,6 +1416,8 @@ forfeit_player=function(g,p)
     try_resume(g)
 end
 tick_recovery=function(g,dt)
+    poll_reconnect(g,dt)
+    if game~=g or not g.paused then return end
     Recovery.tick(g,dt)
     if Recovery.waiting(g) then Visuals.show_pause(g)
     else try_resume(g) end
@@ -1354,6 +1450,11 @@ Net:on("tick", function(event)
     local g = game
     if not g then return end
     if g.paused then tick_recovery(g,dt); return end
+    -- Retain candidates that may have joined before the old disconnect event.
+    for id,candidate in pairs(reconnect_candidates) do
+        if candidate.game~=g or not Net.is_player(id) then reconnect_candidates[id]=nil
+        else candidate.age=candidate.age+dt end
+    end
     Visuals.show_timer(g,Dialog.remaining(g))
     if g.hud_ready then Visuals.refresh_opponents(g) end
     if g.phase == "transferring" then
