@@ -881,7 +881,7 @@ local function award_chip(g,p,chip,title)
         log(Names.display(p).." found "..chip.."; held "..table.concat(Chips.inventory(p),", "))
         complete_turn(g,p)
     end
-    if #Chips.inventory(p)>=Chips.capacity then
+    if not Chips.has_room(p) then
         Inventory.replace(g,p,chip,Config.confirm_seconds,function(slot)
             received(slot,type(slot)=="number")
         end)
@@ -900,7 +900,7 @@ local function resolve_mystery(g,p,color)
         if not is_turn(g,p,"mystery_access") then return end
         local reward=Mystery.choose(color)
         if reward.kind=="chip" then
-            if not Config.use_custom_menus or not Chips.can_receive(p) then
+            if not Config.use_custom_menus then
                 reward={kind="money",amount=Config.blocked_chip_cash[color]}
             else
                 award_chip(g,p,Chips.choose(color),"CHIP REWARD")

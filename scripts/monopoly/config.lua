@@ -125,7 +125,7 @@ C.shop_stock={
     {chip="Spreader",price=200,tier=1,lines={"100Z DAMAGE","WHOLE SIDE","OF BOARD"}},
     {chip="LongSword",price=200,tier=1,lines={"200Z DAMAGE","NEXT 2 SPACES","EITHER WAY"}},
     {chip="FullCust",price=150,tier=1,lines={"REROLL AFTER","ROLLING DICE"}},
-    {chip="Invis",price=200,tier=2,lines={"AVOID ATTACKS","2 TURN CYCLES","NO MD CHIPS"}},
+    {chip="Invis",price=200,tier=2,lines={"AVOID ATTACKS","2 TURN CYCLES","USES 1 SLOT"}},
     {chip="AntiDmg",price=200,tier=2,lines={"BLOCK ATTACK","COUNTER 100Z","ONE HIT"}},
     {chip="AreaSteal",price=300,tier=2,lines={"TAKE PROPERTY","INSTEAD OF","PAYING RENT"}},
 }

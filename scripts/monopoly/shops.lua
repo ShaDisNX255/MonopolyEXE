@@ -100,7 +100,7 @@ function S.open(g,p,valid,finish)
         local lines={}
         for _,line in ipairs(entry.lines) do lines[#lines+1]=line end
         if p.money<entry.price then lines[#lines+1]="NOT ENOUGH Z"
-        elseif #Chips.inventory(p)>=Chips.capacity then lines[#lines+1]="INVENTORY FULL" end
+        elseif not Chips.has_room(p) then lines[#lines+1]="INVENTORY FULL" end
         return {title=entry.chip,texture="/server/assets/chips/previews/"..entry.chip..".png",
             lines=lines,price=entry.price,price_tint=price_tint(p,entry)}
     end
@@ -134,7 +134,7 @@ function S.open(g,p,valid,finish)
                     else browse(confirm and confirm.remaining or 0,choice) end
                 end)
             end
-            if #Chips.inventory(p)<Chips.capacity then confirm_purchase(left)
+            if Chips.has_room(p) then confirm_purchase(left)
             else
                 local replace
                 replace=Inventory.replace(g,p,entry.chip,left,function(slot)

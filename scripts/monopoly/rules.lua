@@ -28,11 +28,11 @@ R.topics={
     }},
     {title="BATTLE CHIPS",pages={
         "Hold up to two Battle Chips but use only one per turn. Open Use Chip to see their artwork and effects. Attack chips make opponents lose Zenny, and some push or slow them. Check the marked tiles before confirming.",
-        "Barrier absorbs up to 50Z of one attack and blocks its push. Invis protects you for the next two own-turn cycles, but blocks Mystery Data chip rewards. AntiDmg counters an attack for 100Z.",
+        "Barrier absorbs up to 50Z of one attack and blocks its push. Invis protects you for the next two own-turn cycles, and reserves one chip slot while active. AntiDmg counters an attack for 100Z.",
         "NorthWind removes opponents' defenses. FullCust lets you reroll after rolling. AreaSteal can take an opponent's property instead of paying rent.",
         "Landing on a shop lets you buy one chip in 30 seconds. Trailing players get better stock based on net worth. Tied leaders get basic stock by default.",
         "Higsby's has a one-in-three chance per visit to offer one or two higher-tier chips to any player. Trailing players get 50Z off those chips. Aster Land keeps standard stock and prices.",
-        "Buying fills a free chip slot or lets you replace one if both are full. You can still buy chips or receive a grass-corner chip while Invis is active. Forced movement does not open shops or grant START, Mystery Data or grass-corner rewards. If pushed onto an opponent's property, you must pay rent.",
+        "Buying fills a free chip slot or lets you replace one if both are full. While Invis is active, you may buy or receive chips in the other slot, or replace the chip held there. The active Invis slot cannot be replaced. Forced movement does not open shops or grant START, Mystery Data or grass-corner rewards. If pushed onto an opponent's property, you must pay rent.",
     }},
     {title="WINNING AND LEAVING",pages={
         "Bankrupt players are eliminated and their properties return to the bank. If the match continues, they can spectate or press Cancel to leave. With two players left, bankruptcy ends the match. Otherwise play continues to the round limit. The highest net worth among survivors wins.",

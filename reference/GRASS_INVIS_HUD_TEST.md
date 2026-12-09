@@ -1,8 +1,10 @@
 # Spectator branch follow-up: grass reward, Invis and HUD previews
 
-- Invis continues to block Mystery Data chip rewards (existing cash substitute),
-  but does not block shopping or the dedicated free chip from grass space 6.
-  No change to damage immunity, duration, shop prices, or one use per turn.
+- Active Invis reserves one of the two chip slots until it expires or is
+  removed. Shops, Mystery Data and the grass corner can fill the other slot.
+  When the other slot is full, normal replacement can replace only that held
+  chip, never the active defense. No change to immunity, duration, prices,
+  or one use per turn.
 - Grass: exactly one random chip on a normal landing; 70% basic / 24% mid /
   6% high. All 14 chips are possible. Empty slots fill automatically, full
   inventories use the existing replacement menu; cancel keeps both old chips.
@@ -17,7 +19,9 @@
 
 ## Playtest
 1. Activate Invis as only held chip, then land on either shop. Buy Cannon;
-   shield remains active, no second use this turn. Repeat with full inventory.
+   shield remains active, no second use this turn. Repeat with the other slot
+   full; only that chip is replaceable. Verify MD rewards work while invisible
+   and normal two-slot capacity returns on expiry or NorthWind.
 2. Land on grass with 0/1/2 chips. Accept replacement, cancel, timeout, reconnect
    during replacement. Verify no extra money cost and no reward on pass/push.
 3. Start multiple matches without restarting the client; switch virus selections

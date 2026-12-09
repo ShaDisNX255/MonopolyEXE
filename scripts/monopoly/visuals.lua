@@ -75,7 +75,7 @@ function V.show_chip(p)
     else Font.erase(p,"chip",false) end
     local shield=p.shield
     if shield then
-        local text=shield=="invis" and ("INVIS "..p.invis_remaining.." TURNS") or
+        local text=shield=="invis" and ("INVIS "..p.invis_remaining.." TURNS 1 SLOT") or
             (shield=="barrier" and "BARRIER READY" or "ANTIDMG READY")
         Font.draw(p,"shield",text,8,112,1,{tint=CYAN,shadow=true})
     else Font.erase(p,"shield",false) end
