@@ -1,4 +1,4 @@
--- Same corner shop inventory rules everywhere; placement by net worth.
+-- Rank-based stock at both shops; Higsby's occasionally has rare offers.
 local C=require("scripts/monopoly/config")
 local E=require("scripts/monopoly/economy")
 local Chips=require("scripts/monopoly/chips")
@@ -35,11 +35,48 @@ function S.stock(g,p)
     end
     return rows
 end
-function S.buy(g,p,entry)
+-- Build a single visit's inventory. No RNG is used by Aster Land.
+-- The baseline tier is unchanged, including ties for first place.
+function S.visit_stock(g,p,space,random)
+    local rows=S.stock(g,p)
+    if space~=C.higsby_space then return rows end
+    local rng=random or math.random
+    if rng(1,C.higsby_special_chance)~=1 then return rows end
+    local tier=stock_tier(g,p)
+    local pool={}
+    for _,entry in ipairs(C.shop_stock) do
+        if entry.tier>0 then pool[#pool+1]=entry end
+    end
+    local count=math.min(#pool,rng(1,C.higsby_special_max))
+    local featured={}
+    for _=1,count do
+        local entry=table.remove(pool,rng(1,#pool))
+        featured[entry.chip]=true
+    end
+    -- Replace any already-available featured chip rather than duplicating it.
+    -- Never mutate the shared config, so a discount cannot leak to another visit.
+    rows={}
+    for _,entry in ipairs(C.shop_stock) do
+        if entry.tier<=tier or featured[entry.chip] then
+            if featured[entry.chip] and tier>0 then
+                local copy={}
+                for k,v in pairs(entry) do copy[k]=v end
+                copy.price=math.max(50,entry.price-C.higsby_trailing_discount)
+                rows[#rows+1]=copy
+            else rows[#rows+1]=entry end
+        end
+    end
+    return rows
+end
+function S.buy(g,p,entry,visit_stock)
     if p.bankrupt or p.disqualified or p.money<entry.price or p.chip==entry.chip
         or not Chips.can_receive(p) then return false end
     local found=false
-    for _,allowed in ipairs(S.stock(g,p)) do if allowed==entry then found=true; break end end
+    -- The visit snapshot is server-owned and retained through confirmation,
+    -- cancellation and reconnect. Never reroll a special when validating a buy.
+    for _,allowed in ipairs(visit_stock or S.stock(g,p)) do
+        if allowed==entry then found=true; break end
+    end
     if not found then return false end
     p.money=p.money-entry.price
     p.chip=entry.chip
@@ -48,8 +85,14 @@ end
 function S.open(g,p,valid,finish)
     local Dialog=require("scripts/monopoly/timed_dialog")
     local V=require("scripts/monopoly/visuals")
+    local title=assert(C.shop_spaces[p.position],"Not a shop space")
+    if not Chips.can_receive(p) then
+        Dialog.notice(g,p,title,"INVIS PREVENTS YOU FROM RECEIVING CHIPS!",finish)
+        return
+    end
+    local stock=S.visit_stock(g,p,p.position)
     local by_id,rows={},{}
-    for _,entry in ipairs(S.stock(g,p)) do
+    for _,entry in ipairs(stock) do
         by_id[entry.chip]=entry
         rows[#rows+1]={id=entry.chip,text=entry.chip,right=entry.price.."Z",
             right_tint=price_tint(p,entry)}
@@ -71,7 +114,7 @@ function S.open(g,p,valid,finish)
         if not valid() then return end
         if seconds<=0 then finish(); return end
         local token
-        token=Dialog.open(g,p,{title="CHIP SHOP",large=true,rows=rows,initial_id=initial,
+        token=Dialog.open(g,p,{title=title,large=true,rows=rows,initial_id=initial,
             profile=profile,font_owner=p},seconds,"exit",function(choice)
             if not valid() then return end
             if choice=="exit" then finish(); return end
@@ -86,7 +129,7 @@ function S.open(g,p,valid,finish)
             if p.chip then question=question.." REPLACE "..p.chip.."?" end
             confirm=Dialog.ask(g,p,"BUY CHIP",question,left,function(answer)
                 if not valid() then return end
-                if answer==1 and S.buy(g,p,entry) then
+                if answer==1 and S.buy(g,p,entry,stock) then
                     V.update_money(p); V.show_chip(p)
                     print("[MonopolyEXE] P"..p.seat.." bought chip "..entry.chip.." for "..entry.price.."Z")
                     finish()
@@ -94,8 +137,6 @@ function S.open(g,p,valid,finish)
             end)
         end)
     end
-    if not Chips.can_receive(p) then
-        Dialog.notice(g,p,"CHIP SHOP","INVIS PREVENTS YOU FROM RECEIVING CHIPS!",finish)
-    else browse(C.shop_seconds) end
+    browse(C.shop_seconds)
 end
 return S

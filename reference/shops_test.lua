@@ -22,3 +22,53 @@ assert(#S.stock(g,q)==6)
 g.players={p,r}
 assert(#S.stock(g,r)==14)
 print("Shop rank, inventory and purchase tests passed")
+
+-- Deterministic Higsby's rolls: fail, one special, two distinct specials.
+local function rng(values)
+    local i=0
+    return function(lo,hi)
+        i=i+1
+        local v=assert(values[i],"Unexpected RNG call")
+        assert(v>=lo and v<=hi,"RNG value outside bounds")
+        return v
+    end
+end
+local function lookup(rows,chip)
+    local found
+    for _,entry in ipairs(rows) do
+        if entry.chip==chip then
+            assert(not found,"Duplicate chip")
+            found=entry
+        end
+    end
+    return found
+end
+assert(not C.shop_spaces[6] and C.shop_spaces[11]=="HIGSBY'S" and C.shop_spaces[16]=="ASTER LAND")
+g.players={p,q,r}
+E.begin(g)
+local no_rng=function() error("Aster Land must not roll special stock") end
+assert(#S.visit_stock(g,p,16,no_rng)==6)
+assert(#S.visit_stock(g,p,11,rng({2}))==6)
+assert(#S.visit_stock(g,p,11,rng({3}))==6)
+local one=S.visit_stock(g,p,11,rng({1,1,8}))
+assert(#one==7 and lookup(one,"AreaSteal").price==300)
+local two=S.visit_stock(g,p,11,rng({1,2,1,7}))
+assert(#two==8 and lookup(two,"NorthWind").price==100 and lookup(two,"AreaSteal").price==300)
+assert(not S.buy(g,p,C.shop_stock[14]))
+assert(S.buy(g,p,lookup(one,"AreaSteal"),one) and p.money==1200 and p.chip=="AreaSteal")
+-- Set an unambiguous leader/middle/last again.
+p.money,p.chip=2000,nil
+q.money,q.chip=1500,nil
+r.money,r.chip=1000,nil
+r.shield=nil
+local middle=S.visit_stock(g,q,11,rng({1,2,1,7}))
+assert(#middle==12 and lookup(middle,"NorthWind").price==50 and lookup(middle,"AreaSteal").price==250)
+local last=S.visit_stock(g,r,11,rng({1,2,1,7}))
+assert(#last==14 and lookup(last,"NorthWind").price==50 and lookup(last,"AreaSteal").price==250)
+assert(C.shop_stock[7].price==100 and C.shop_stock[14].price==300)
+assert(lookup(S.visit_stock(g,r,16,no_rng),"AreaSteal").price==300)
+assert(lookup(S.visit_stock(g,r,11,rng({2})),"AreaSteal").price==300)
+assert(not S.buy(g,r,lookup(last,"AreaSteal"))) -- discounted copy needs its visit
+assert(S.buy(g,r,lookup(last,"AreaSteal"),last) and r.money==750)
+assert(not S.buy(g,r,lookup(last,"AreaSteal"),last))
+print("Higsby's chance, ties, discounts, uniqueness and snapshot tests passed")

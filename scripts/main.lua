@@ -839,7 +839,7 @@ resolve_landing=function(g, p)
     end
     local info = Config.properties[space]
     if not info then
-        -- Corners have no additional rewards yet.
+        -- START and the green corner have no extra landing rewards.
         complete_turn(g, p)
         return
     end
