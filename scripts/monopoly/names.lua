@@ -1,7 +1,7 @@
 -- Cached match name for UI; never a reconnect credential.
 local N={}
 function N.display(p)
-    local s=tostring(p.name or ""):gsub("[%c]"," "):gsub("[^A-Za-z0-9 %-']"," "):gsub("%s+"," "):match("^%s*(.-)%s*$")
+    local s=tostring(p.name or ""):gsub("[%c]"," "):gsub("[^A-Za-z0-9 _%.%+%-']"," "):gsub("%s+"," "):match("^%s*(.-)%s*$")
     if s=="" then return "PLAYER "..tostring(p.seat or "?") end
     return s
 end

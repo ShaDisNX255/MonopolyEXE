@@ -348,7 +348,7 @@ end)
 local function complete_rejoin(g,p)
     if game~=g or not p.rejoining or p.forfeit_pending then return end
     p.offline,p.rejoining,p.reconnect_left=nil,nil,nil
-    p.transfer_grace_used,p.rejoin_elapsed=nil,nil
+    p.transfer_grace_used,p.rejoin_elapsed,p.rejoin_retry=nil,nil,nil
     p.arrived=true
     Net.lock_player_input(p.player_id)
     log("P"..p.seat.." ("..Names.display(p)..") reconnected")
@@ -361,6 +361,7 @@ local function poll_reconnect(g,dt)
         else
             candidate.age=candidate.age+dt
             if g.paused and candidate.age>=.5 and in_area(id,LOBBY) then
+                candidate.age=0 -- retry lookup at most twice per second
                 local ok,secret=pcall(Net.get_player_secret,id)
                 local p=ok and Recovery.claim(g,secret,id,15)
                 if p then
@@ -368,6 +369,7 @@ local function poll_reconnect(g,dt)
                     log("P"..p.seat.." reconnect identity matched; transferring new session")
                     Visuals.clear_hud(p,true)
                     p.timer_text,p.pause_text,p.pause_timer=nil,nil,nil
+                    p.rejoin_retry=0
                     local success=pcall(function()
                         Net.lock_player_input(id)
                         local point=holding[p.seat]
@@ -403,6 +405,16 @@ local function poll_reconnect(g,dt)
             if in_area(p.player_id,BOARD) then
                 p.rejoin_elapsed=(p.rejoin_elapsed or 0)+dt
                 if p.rejoin_elapsed>=1 then complete_rejoin(g,p); return end
+            elseif in_area(p.player_id,LOBBY) then
+                p.rejoin_elapsed=nil
+                p.rejoin_retry=(p.rejoin_retry or 0)+dt
+                if p.rejoin_retry>=5 then
+                    p.rejoin_retry=0
+                    local point=holding[p.seat]
+                    local success=pcall(Net.transfer_player,p.player_id,BOARD,false,point.x,point.y,point.z)
+                    log("P"..p.seat.." reconnect transfer retry: "..(success and "requested" or "failed"))
+                    if game~=g or not g.paused then return end
+                end
             else p.rejoin_elapsed=nil end
         end
     end
@@ -738,7 +750,7 @@ Net:on("player_disconnect", function(event)
         p.transfer_grace_used=nil
     end
     p.offline=true
-    p.rejoining,p.rejoin_elapsed=nil,nil
+    p.rejoining,p.rejoin_elapsed,p.rejoin_retry=nil,nil,nil
     pause_match(g,id)
     log("P"..p.seat.." disconnected; waiting for reconnect")
 end)
@@ -765,10 +777,10 @@ show_results=function(g, reason)
     local ranked = Economy.standings(g)
     local winners = {}
     for _, entry in ipairs(ranked) do
-        if entry.rank == 1 then winners[#winners+1] = Names.display(entry.player) end
+        if entry.rank == 1 and not entry.player.bankrupt then winners[#winners+1] = Names.display(entry.player) end
     end
-    local headline = #winners == 1 and (winners[1] .. " WINS!") or
-        (table.concat(winners, " AND ") .. " TIE!")
+    local headline = #winners==0 and "NO SOLVENT PLAYERS REMAIN! DRAW!" or
+        (#winners == 1 and (winners[1] .. " WINS!") or (table.concat(winners, " AND ") .. " TIE!"))
     log("Results: " .. reason .. "; " .. headline)
     local messages = {reason .. " " .. headline}
     for _, entry in ipairs(ranked) do
@@ -1015,6 +1027,9 @@ local function execute_chip(g,p,chip,dir,back)
         g.phase="chip_message"
         for _,q in ipairs(g.players) do Net.track_with_player_camera(q.player_id,p.bot_id) end
         local remaining=#g.players
+        for _,q in ipairs(g.players) do
+            if q.bankrupt then messages[#messages+1]=Names.display(q).." IS BANKRUPT!" end
+        end
         local text=table.concat(messages," ")
         for _,q in ipairs(g.players) do
             Dialog.notice(g,q,"BATTLE CHIP",text,function()
@@ -1044,7 +1059,7 @@ local function execute_chip(g,p,chip,dir,back)
         end
         g.push_done=function()
             local owner=g.owners[q.position]
-            if owner and owner~=q and not q.bankrupt and not q.disqualified then
+            if owner and owner~=q and not owner.bankrupt and not q.bankrupt and not q.disqualified then
                 local rent=Economy.pay_rent(g,q,q.position)
                 Visuals.update_money(q); Visuals.update_money(owner)
                 messages[#messages+1]=Names.display(q).." PAID "..Names.display(owner)..
@@ -1250,15 +1265,12 @@ end
 -- Resolve all bankrupt participants at a committed action boundary.
 -- With two active players keep the original immediate game-over behavior.
 settle_bankruptcy=function(g)
-    local bankrupt,survivors={},0
-    for _,p in ipairs(g.players) do
-        if p.bankrupt then bankrupt[#bankrupt+1]=p else survivors=survivors+1 end
-    end
+    local bankrupt,end_now=Recovery.bankruptcy(g)
     if #bankrupt==0 then return false end
     local labels={}
     for _,p in ipairs(bankrupt) do labels[#labels+1]=Names.display(p) end
     local reason=table.concat(labels," AND ")..(#labels==1 and " IS BANKRUPT!" or " ARE BANKRUPT!")
-    if #g.players<=2 or survivors==0 then show_results(g,reason); return true end
+    if end_now then show_results(g,reason); return true end
     g.eliminated=g.eliminated or {}
     for _,p in ipairs(bankrupt) do
         g.eliminated[#g.eliminated+1]={name=Names.display(p),seat=p.seat}

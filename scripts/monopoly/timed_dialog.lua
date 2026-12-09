@@ -37,7 +37,7 @@ end
 local function wrap(text)
     -- Existing font supports ASCII uppercase and digits; normalize punctuation
     -- to spaces so words and currency amounts remain legible.
-    text=tostring(text):upper():gsub("[^A-Z0-9 ]"," ")
+    text=tostring(text):upper():gsub("[^A-Z0-9 _%.%+%-']"," ")
     local rows,line={},""
     for word in text:gmatch("%S+") do
         while #word>20 do
@@ -120,8 +120,8 @@ function D.remaining(g)
     return seconds and math.ceil(math.max(0,seconds)) or nil
 end
 function D.tick(g,dt)
-    -- Decision budget runs in every pre-roll submenu, including trade review.
-    -- It pauses during chip execution/movement and their result notices.
+    -- Pre-roll budget includes building an offer, but freezes while the
+    -- recipient's independent response deadline runs, and during chip effects.
     if turn_running(g) then
         g.turn_remaining=math.max(0,g.turn_remaining-dt)
         if g.turn_remaining<=0 then

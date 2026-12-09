@@ -1,6 +1,7 @@
 local C=require("scripts/monopoly/config")
 local E=require("scripts/monopoly/economy")
 local S=require("scripts/monopoly/shops")
+local Chips=require("scripts/monopoly/chips")
 local p,q,r={seat=1},{seat=2},{seat=3}
 local g={players={p,q,r}}
 E.begin(g)
@@ -8,13 +9,14 @@ assert(#S.stock(g,p)==6)
 p.money=2000; q.money=1500; r.money=1000
 assert(#S.stock(g,p)==6 and #S.stock(g,q)==11 and #S.stock(g,r)==14)
 assert(not S.buy(g,p,C.shop_stock[14]))
-assert(S.buy(g,r,C.shop_stock[14]) and r.money==700 and r.chip=="AreaSteal")
-assert(not S.buy(g,r,C.shop_stock[14]))
+assert(S.buy(g,r,C.shop_stock[14]) and r.money==700 and Chips.has(r,"AreaSteal"))
+assert(S.buy(g,r,C.shop_stock[14]) and r.money==400)
+assert(not S.buy(g,r,C.shop_stock[14],nil,1))
 r.shield="invis"
 assert(not S.buy(g,r,C.shop_stock[1]))
 r.shield=nil
 r.chip_used=true
-assert(S.buy(g,r,C.shop_stock[1]) and r.chip_used and r.money==600)
+assert(S.buy(g,r,C.shop_stock[1],nil,1) and r.chip_used and r.money==300)
 r.money=50
 assert(not S.buy(g,r,C.shop_stock[2]))
 q.money=2000
@@ -55,11 +57,11 @@ assert(#one==7 and lookup(one,"AreaSteal").price==300)
 local two=S.visit_stock(g,p,11,rng({1,2,1,7}))
 assert(#two==8 and lookup(two,"NorthWind").price==100 and lookup(two,"AreaSteal").price==300)
 assert(not S.buy(g,p,C.shop_stock[14]))
-assert(S.buy(g,p,lookup(one,"AreaSteal"),one) and p.money==1200 and p.chip=="AreaSteal")
+assert(S.buy(g,p,lookup(one,"AreaSteal"),one) and p.money==1200 and Chips.has(p,"AreaSteal"))
 -- Set an unambiguous leader/middle/last again.
-p.money,p.chip=2000,nil
-q.money,q.chip=1500,nil
-r.money,r.chip=1000,nil
+p.money,p.chips=2000,{}
+q.money,q.chips=1500,{}
+r.money,r.chips=1000,{}
 r.shield=nil
 local middle=S.visit_stock(g,q,11,rng({1,2,1,7}))
 assert(#middle==12 and lookup(middle,"NorthWind").price==50 and lookup(middle,"AreaSteal").price==250)
@@ -70,5 +72,6 @@ assert(lookup(S.visit_stock(g,r,16,no_rng),"AreaSteal").price==300)
 assert(lookup(S.visit_stock(g,r,11,rng({2})),"AreaSteal").price==300)
 assert(not S.buy(g,r,lookup(last,"AreaSteal"))) -- discounted copy needs its visit
 assert(S.buy(g,r,lookup(last,"AreaSteal"),last) and r.money==750)
-assert(not S.buy(g,r,lookup(last,"AreaSteal"),last))
+assert(S.buy(g,r,lookup(last,"AreaSteal"),last) and r.money==500)
+assert(not S.buy(g,r,lookup(last,"AreaSteal"),last,1))
 print("Higsby's chance, ties, discounts, uniqueness and snapshot tests passed")

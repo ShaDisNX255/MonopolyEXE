@@ -10,6 +10,14 @@ function R.next_index(g)
         end
     end
 end
+-- Decide whether to eliminate bankrupt seats or end the game immediately.
+function R.bankruptcy(g)
+    local losers,survivors={},0
+    for _,p in ipairs(g.players) do
+        if p.bankrupt then losers[#losers+1]=p else survivors=survivors+1 end
+    end
+    return losers,#losers>0 and (#g.players<=2 or survivors==0)
+end
 function R.find(g,secret)
     if type(secret)~="string" or secret=="" then return end
     for _,p in ipairs(g.players) do

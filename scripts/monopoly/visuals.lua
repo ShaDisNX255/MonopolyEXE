@@ -73,16 +73,19 @@ end
 -- Draw only on second changes or a half-second color pulse in the last 5s.
 -- The number never disappears and no deadline is altered.
 function V.show_timer(g,seconds)
-    local text=seconds and ("TIME "..seconds.."S") or nil
-    local pulse=seconds and seconds<=5 and math.floor((g.ui_elapsed or 0)*2)%2==1
-    local key=text and (text..(pulse and " bright" or "")) or nil
     for _,p in ipairs(g.players) do
+        local frozen=g.trade_wait and g.trade_wait.a==p
+        local shown=frozen and math.ceil(math.max(0,g.turn_remaining or 0)) or seconds
+        local label=g.trade_wait and not frozen and "TRADE " or "TIME "
+        local text=shown and (label..shown.."S") or nil
+        local pulse=not frozen and shown and shown<=5 and math.floor((g.ui_elapsed or 0)*2)%2==1
+        local key=text and (text..(frozen and " frozen" or (pulse and " bright" or ""))) or nil
         if not p.offline and not p.result_left and Net.is_player(p.player_id) and p.timer_text~=key then
             p.timer_text=key
             if text then
                 local tint=pulse and {r=255,g=220,b=180,color_mode=2}
-                    or (seconds<=10 and {r=255,g=120,b=100,color_mode=2}
-                    or (seconds<=20 and GOLD or {r=225,g=241,b=255,color_mode=2}))
+                    or (frozen and CYAN or (shown<=10 and {r=255,g=120,b=100,color_mode=2}
+                    or (shown<=20 and GOLD or {r=225,g=241,b=255,color_mode=2})))
                 Font.draw(p,"timer",text,365,42,1.5,{tint=tint,shadow=true})
             else Font.erase(p,"timer",false) end
         end

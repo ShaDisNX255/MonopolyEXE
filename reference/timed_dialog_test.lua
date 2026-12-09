@@ -79,3 +79,19 @@ assert(D.remaining(g)==14 and active.q==nil)
 D.tick(g,14)
 assert(auto==1)
 print("Shared turn timer tests passed")
+
+g.phase="question"; g.active=p
+local trade_result
+D.start_turn(g,10,function() error("Trade wait must not consume turn") end)
+g.trade_wait={a=p,b=q}
+D.open(g,q,{title="TRADE",rows={{id="accept",text="ACCEPT"}}},20,"decline",function(choice)
+    trade_result=choice; g.trade_wait=nil
+end)
+assert(D.remaining(g)==20)
+D.tick(g,12)
+assert(g.turn_remaining==10 and D.remaining(g)==8)
+D.tick(g,8)
+assert(trade_result=="decline" and D.remaining(g)==10)
+D.tick(g,1)
+assert(D.remaining(g)==9)
+print("Trade wait deadline test passed")
