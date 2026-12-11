@@ -239,6 +239,7 @@ local function enter_spectator(g,p)
     p.spectator_offer=nil
     p.spectator_arm=.8
     p.arrived=true
+    Font.erase(p,"timer",false)
     p.timer_text=nil
     Net.lock_player_input(p.player_id)
     Visuals.show_spectator(p)
@@ -339,6 +340,9 @@ local function finish_game(g, reason, disconnected_id)
     Dialog.clear(g,disconnected_id)
     Dialog.stop_turn(g)
     for _, p in ipairs(Audience.everyone(g)) do
+        if p.spectator_offer and not p.return_notice then
+            p.return_notice="YOU WENT BANKRUPT! THE MATCH HAS ENDED."
+        end
         local disconnected = p.player_id == disconnected_id or not Net.is_player(p.player_id)
         Menu.close(p.player_id, disconnected)
         Visuals.clear_hud(p, disconnected)
