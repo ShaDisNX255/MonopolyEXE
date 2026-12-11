@@ -5,6 +5,7 @@ R.topics={
     {title="GETTING STARTED",pages={
         "Welcome to MonopolyEXE! Talk to the Mr. Prog to host or join a game for 2 to 4 players.",
         "Everyone must be ready. The host chooses 10, 15 or 25 rounds. Pick a virus and color before the match starts.",
+        "If a match is already running, choose Spectate at the host Mr. Prog to watch. Press Cancel to return to the lobby. Spectators do not take turns.",
         "Everyone starts with 1500 Zenny. Turn order is random. On your turn, use the menu to roll, use a chip, manage properties or trade.",
     }},
     {title="MOVEMENT AND MONEY",pages={
@@ -35,7 +36,7 @@ R.topics={
         "Buying fills a free chip slot or lets you replace one if both are full. While Invis is active, you may buy or receive chips in the other slot, or replace the chip held there. The active Invis slot cannot be replaced. Forced movement does not open shops or grant START, Mystery Data or grass-corner rewards. If pushed onto an opponent's property, you must pay rent.",
     }},
     {title="WINNING AND LEAVING",pages={
-        "Bankrupt players are eliminated and their properties return to the bank. If the match continues, they can spectate or press Cancel to leave. With two players left, bankruptcy ends the match. Otherwise play continues to the round limit. The highest net worth among survivors wins.",
+        "Bankrupt players are eliminated and their properties return to the bank. If the match continues, they are asked whether to spectate or return to the lobby. Spectators can press Cancel to leave. With two players left, bankruptcy ends the match. Otherwise play continues to the round limit. The highest net worth among survivors wins.",
         "Net worth includes cash, property purchase prices and development investments. Equal net worth can result in a tie.",
         "If a player disconnects, the match pauses for up to 60 seconds while they reconnect. A player who fails to return forfeits and their properties return to the bank.",
         "You can forfeit from your turn menu. If only one player remains, that player wins. Please do not leave a match just because you are losing!",

@@ -78,6 +78,7 @@ local open_player_turn,next_turn,show_results,complete_turn,resolve_landing
 local prompts = {}
 local reconnect_candidates={}
 local return_pending = {} -- Keep late transfer recovery independent of game lifetime.
+local spectate_pending = {} -- Guest transfers are not gameplay participants.
 local function log(message) print("[MonopolyEXE] " .. message) end
 local function in_area(id, area)
     return Net.is_player(id) and Net.get_player_area(id) == area
@@ -223,7 +224,7 @@ end
 Net:on("virtual_input",function(event)
     local g=game
     local p=g and Audience.find(g,event.player_id)
-    if not p or p.spectator_arm>0 then return end
+    if not p or p.spectator_offer or p.spectator_arm>0 then return end
     for _,input in ipairs(event.events or {}) do
         if input.state==Enums.InputState.PRESSED and input.name==Enums.InputEvent.CANCEL then
             leave_spectator(g,p,false,true)
@@ -231,6 +232,101 @@ Net:on("virtual_input",function(event)
         end
     end
 end)
+
+-- Spectators join an already-running board without claiming a player seat.
+local function enter_spectator(g,p)
+    if game~=g or not Audience.can_watch(g) or not in_area(p.player_id,BOARD) then return false end
+    p.spectator_offer=nil
+    p.spectator_arm=.8
+    p.arrived=true
+    p.timer_text=nil
+    Net.lock_player_input(p.player_id)
+    Visuals.show_spectator(p)
+    local tracked=g.phase=="chip_push" and g.push_target or g.active
+    if not tracked or tracked.disqualified then tracked=g.players[1] end
+    if tracked and tracked.bot_id then Net.track_with_player_camera(p.player_id,tracked.bot_id) end
+    if g.active and not g.active.disqualified then Visuals.show_turn(g,g.active) end
+    Visuals.refresh_opponents(g)
+    if g.paused then Visuals.show_pause(g)
+    else
+        Visuals.show_timer(g,Dialog.remaining(g))
+        Dice.add_viewer(g,p)
+    end
+    log(Names.display(p).." is spectating")
+    return true
+end
+local function decide_spectate(g,p,yes)
+    if game~=g or Audience.find(g,p.player_id)~=p or not p.spectator_offer then return end
+    Menu.close(p.player_id,not Net.is_player(p.player_id))
+    if yes and enter_spectator(g,p) then return end
+    p.spectator_offer=nil
+    leave_spectator(g,p,false,true)
+end
+local function offer_spectate(g,p)
+    p.spectator_offer=Config.spectate_offer_seconds
+    Audience.add(g,p)
+    Net.lock_player_input(p.player_id)
+    local rows={
+        {id="lost",text="YOU WENT BANKRUPT",enabled=false,info=true,tint={r=155,g=42,b=42,color_mode=2}},
+        {id="released1",text="YOUR PROPERTIES",enabled=false,info=true},
+        {id="released2",text="RETURNED TO BANK",enabled=false,info=true},
+        {id="prompt",text="SPECTATE THE MATCH",enabled=false,info=true},
+        {id="yes",text="YES",tint={r=0,g=105,b=35,color_mode=2}},
+        {id="no",text="NO - RETURN TO LOBBY"},
+    }
+    if not Menu.open(p.player_id,{title="BANKRUPT",large=true,font_owner=p,rows=rows,
+        initial_id="yes",on_confirm=function(choice) decide_spectate(g,p,choice=="yes") end,
+        on_cancel=function() decide_spectate(g,p,false) end}) then
+        decide_spectate(g,p,false)
+    end
+end
+local function guest_allowed(g,id)
+    if not Audience.can_watch(g) or not in_area(id,LOBBY) or return_pending[id] or spectate_pending[id]
+        or Net.is_player_in_widget(id) then return false end
+    local ok,secret=pcall(Net.get_player_secret,id)
+    return ok and Audience.can_join(g,id,secret)
+end
+local function complete_spectate_transfer(g,p)
+    local id=p.player_id
+    if spectate_pending[id]~=p then return end
+    spectate_pending[id]=nil
+    if game~=g or not Audience.can_watch(g) or not in_area(id,BOARD) then
+        request_return(p); return
+    end
+    Audience.add(g,p)
+    if not enter_spectator(g,p) then leave_spectator(g,p,false,true) end
+end
+local function start_spectate(id,token)
+    local g=game
+    if prompts[id]~=token or not guest_allowed(g,id) then return false end
+    local p={player_id=id,name=Net.get_player_name(id),spectator_guest=true,
+        lobby_position=copy_pos(Net.get_player_position(id)),
+        lobby_direction=Net.get_player_direction(id),match=g,transfer_elapsed=0}
+    prompts[id]=nil
+    Menu.close(id,false)
+    reconnect_candidates[id]=nil
+    spectate_pending[id]=p
+    local ok=pcall(function()
+        Net.lock_player_input(id)
+        -- Transfer to a holding point, never spawn a new board piece.
+        for _,member in ipairs(g.players) do
+            if member.texture then
+                Net.provide_asset_for_player(id,member.texture)
+                Net.provide_asset_for_player(id,member.animation)
+            end
+        end
+        local point=holding[1]
+        Net.transfer_player(id,BOARD,false,point.x,point.y,point.z)
+    end)
+    if not ok and spectate_pending[id]==p then
+        spectate_pending[id]=nil
+        -- A failed transfer may still arrive; use normal return tracking.
+        return_pending[id]=p
+        p.return_elapsed=0
+        if in_area(id,BOARD) then request_return(p) end
+    end
+    return true
+end
 
 local function finish_game(g, reason, disconnected_id)
     if game ~= g or g.phase == "ending" then return end
@@ -242,17 +338,28 @@ local function finish_game(g, reason, disconnected_id)
     Dice.clear(g,disconnected_id)
     Dialog.clear(g,disconnected_id)
     Dialog.stop_turn(g)
-    for _, p in ipairs(Audience.all(g)) do
+    for _, p in ipairs(Audience.everyone(g)) do
         local disconnected = p.player_id == disconnected_id or not Net.is_player(p.player_id)
         Menu.close(p.player_id, disconnected)
         Visuals.clear_hud(p, disconnected)
         if not disconnected then Net.unlock_player_camera(p.player_id) end
     end
-    for _, p in ipairs(Audience.all(g)) do remove_piece(p) end
+    for _, p in ipairs(Audience.everyone(g)) do remove_piece(p) end
     Visuals.restore_board(g)
     game = nil
     reconnect_candidates={}
-    for _, p in ipairs(Audience.all(g)) do
+    -- Pending guest transfers can finish after the board is cleaned up.
+    for id,p in pairs(spectate_pending) do
+        if p.match==g then
+            spectate_pending[id]=nil
+            if id~=disconnected_id and Net.is_player(id) then
+                return_pending[id]=p
+                p.return_elapsed=0
+                if in_area(id,BOARD) then request_return(p) end
+            end
+        end
+    end
+    for _, p in ipairs(Audience.everyone(g)) do
         local id = p.player_id
         if id ~= disconnected_id and Net.is_player(id) then
             -- A transfer still in flight may complete after the abort. Keep
@@ -453,7 +560,7 @@ local open_rules
 local function lobby_rows(id)
     local rows=LobbyView.rows(lobby,id,MIN_PLAYERS,MAX_PLAYERS,
         lobby and lobby.round_limit or Config.round_options[2] or Config.round_options[1],
-        game~=nil or next(return_pending)~=nil)
+        game~=nil or next(return_pending)~=nil,game,guest_allowed(game,id))
     if not rules_id then table.insert(rows,#rows,{id="rules",text="HOW TO PLAY"}) end
     return rows
 end
@@ -504,6 +611,10 @@ local function open_live_lobby(id,token)
         if prompts[id]~=token or not in_area(id,LOBBY) then return end
         if choice=="exit" then finish_menu(id,token); return end
         if choice=="rules" then open_rules(id,token); return end
+        if choice=="spectate" then
+            if not start_spectate(id,token) then refresh_lobby_views() end
+            return
+        end
         if game or next(return_pending) then refresh_lobby_views(); return end
         local l=lobby
         local member=l and find_player(l,id)
@@ -725,6 +836,12 @@ Net:on("player_area_transfer", function(event)
         else request_return(pending) end
         return
     end
+    local guest=spectate_pending[id]
+    if guest then
+        if area==BOARD then complete_spectate_transfer(guest.match,guest)
+        elseif area~=LOBBY then spectate_pending[id]=nil; request_return(guest) end
+        return
+    end
     if area ~= LOBBY and lobby and find_player(lobby, id) then leave_lobby(lobby, id) end
     if area ~= LOBBY and prompts[id] then finish_menu(id, prompts[id]) end
     local g = game
@@ -764,7 +881,7 @@ end)
 Net:on("player_disconnect", function(event)
     local id = event.player_id
     log_connection("PLAYER_LEAVE",id)
-    prompts[id], return_pending[id], reconnect_candidates[id] = nil, nil, nil
+    prompts[id], return_pending[id], reconnect_candidates[id], spectate_pending[id] = nil, nil, nil, nil
     if lobby then leave_lobby(lobby, id) end
     local g=game
     local spectator=g and Audience.find(g,id)
@@ -837,9 +954,14 @@ show_results=function(g, reason)
         if g.results_remaining==0 then finish_game(g,reason,disconnected_id) end
     end
     Visuals.show_results(g)
-    for _,p in ipairs(g.spectators or {}) do
-        p.return_notice=reason.." "..headline
-        Visuals.show_spectator_result(p,headline)
+    for _,p in ipairs(Audience.everyone(g)) do
+        if Audience.find(g,p.player_id)==p then
+            p.return_notice=reason.." "..headline
+            if p.spectator_offer then
+                p.return_notice="YOU WENT BANKRUPT! "..p.return_notice
+                leave_spectator(g,p,false,true)
+            else Visuals.show_spectator_result(p,headline) end
+        end
     end
     local function send(p, index)
         if game ~= g or g.phase ~= "results" or acknowledged[p] then return end
@@ -1303,12 +1425,9 @@ release_player=function(g,p,bankruptcy)
         if member==p then table.remove(g.players,i); break end
     end
     if online and bankruptcy and in_area(p.player_id,BOARD) then
-        -- The seat has already been removed from every gameplay collection.
-        -- Leave the client's input locked and keep its original lobby return point.
-        Audience.add(g,p)
-        p.timer_text=nil
-        Net.lock_player_input(p.player_id)
-        Visuals.show_spectator(p)
+        -- The eliminated seat no longer participates in gameplay. Its
+        -- choice uses a private menu and never holds up the next turn.
+        offer_spectate(g,p)
     elseif online then
         Net.unlock_player_camera(p.player_id)
         -- Keep an in-flight reconnect reservation until its transfer lands.
@@ -1338,7 +1457,7 @@ settle_bankruptcy=function(g)
     end
     local tracked=g.active
     if not tracked or tracked.disqualified then tracked=g.players[1] end
-    for _,p in ipairs(Audience.all(g)) do
+    for _,p in ipairs(Audience.everyone(g)) do
         Net.track_with_player_camera(p.player_id,tracked.bot_id)
     end
     if g.active and not g.active.disqualified then Visuals.show_turn(g,g.active)
@@ -1364,9 +1483,11 @@ local function restore_hud(g)
         else Font.clear(p,false) end
     end
     for _,p in ipairs(g.spectators or {}) do
-        Visuals.clear_pause(p,false)
-        p.timer_text=nil
-        Visuals.show_spectator(p)
+        if not p.spectator_offer then
+            Visuals.clear_pause(p,false)
+            p.timer_text=nil
+            Visuals.show_spectator(p)
+        end
     end
     if g.hud_ready then Visuals.refresh_opponents(g) end
     if g.hud_ready and g.active and not g.active.disqualified then
@@ -1497,8 +1618,18 @@ Net:on("tick", function(event)
     -- Expire timers before queued Confirm callbacks on the same tick.
     local before=game
     if before then
-        for _,p in ipairs(before.spectators or {}) do
-            p.spectator_arm=math.max(0,p.spectator_arm-dt)
+        for _,p in ipairs(Audience.everyone(before)) do
+            if p.spectator_offer then
+                p.spectator_offer=math.max(0,p.spectator_offer-dt)
+                if p.spectator_offer<=0 then decide_spectate(before,p,false)
+                else
+                    local time="TIME "..math.ceil(p.spectator_offer).."S"
+                    if p.timer_text~=time then
+                        p.timer_text=time
+                        Font.draw(p,"timer",time,365,42,1.5,{shadow=true})
+                    end
+                end
+            elseif p.spectator_arm then p.spectator_arm=math.max(0,p.spectator_arm-dt) end
         end
     end
     -- Cosmetic elapsed time is driven by the server tick, frozen on pause.
@@ -1511,11 +1642,20 @@ Net:on("tick", function(event)
         return
     end
     Menu.tick(dt)
+    for id,p in pairs(spectate_pending) do
+        p.transfer_elapsed=p.transfer_elapsed+dt
+        if not Net.is_player(id) then spectate_pending[id]=nil
+        elseif in_area(id,BOARD) then complete_spectate_transfer(p.match,p)
+        elseif p.transfer_elapsed>=TRANSFER_TIMEOUT then
+            spectate_pending[id]=nil
+            request_return(p)
+        end
+    end
     refresh_lobby_views()
     for id, p in pairs(return_pending) do
         p.return_elapsed = p.return_elapsed + dt
         if p.return_elapsed >= TRANSFER_TIMEOUT then
-            log("Return timed out for P" .. p.seat)
+            log("Return timed out for " .. Names.display(p))
             if in_area(id, BOARD) then
                 request_return(p)
             else complete_return(id) end

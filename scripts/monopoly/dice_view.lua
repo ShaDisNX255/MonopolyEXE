@@ -78,8 +78,7 @@ function D.clear(g,disconnected_id)
     D.suspend(g,disconnected_id)
     g.dice_view=nil -- retire callback before gameplay continues
 end
-local function restore_view(g,s)
-    for _,p in ipairs(Audience.all(g)) do
+local function allocate_viewer(p,s)
         s.allocated[p]=attempt(Net.player_alloc_sprite,p.player_id,ID,
             {texture_path=TEX,anim_path=ANIM,anim_state="ROLL_ANIMATION"})
         text(p,"title",s.title,65,math.min(1.5,464/(#s.title*7)),WHITE)
@@ -87,8 +86,17 @@ local function restore_view(g,s)
         elseif s.modifier=="bugfrag" then text(p,"modifier","BUGFRAG 1 TO 3",183,1.25,PURPLE)
         elseif s.extra then text(p,"modifier","FULLENERGY",183,1.25,MINT) end
         if s.settled then text(p,"total","TOTAL "..s.total,205,2,result_tint(s)) end
-    end
+end
+local function restore_view(g,s)
+    for _,p in ipairs(Audience.all(g)) do allocate_viewer(p,s) end
     draw_state(g,s,s.settled and ("ROLL_"..s.die) or "ROLL_ANIMATION")
+end
+function D.add_viewer(g,p)
+    local s=g.dice_view
+    if not s or g.paused or s.allocated[p] then return end
+    allocate_viewer(p,s)
+    -- draw_state accepts a visual-only roster; don't reset other animations.
+    draw_state({players={p}},s,s.settled and ("ROLL_"..s.die) or "ROLL_ANIMATION")
 end
 function D.resume(g)
     local s=g.dice_view

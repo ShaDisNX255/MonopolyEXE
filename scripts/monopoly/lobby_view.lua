@@ -10,7 +10,28 @@ function L.name(name)
     -- The current atlas renderer supports uppercase ASCII letters/digits.
     return tostring(name or "PLAYER"):upper():gsub("[^A-Z0-9 ]"," "):sub(1,16)
 end
-function L.rows(l,id,minimum,maximum,rounds,busy)
+function L.rows(l,id,minimum,maximum,rounds,busy,match,watch)
+    if busy and match then
+        local rows={}
+        for seat=1,maximum do
+            local p
+            for _,q in ipairs(match.players) do if q.seat==seat then p=q; break end end
+            if p then
+                rows[#rows+1]={id="seat"..seat,text=L.name(p.name),
+                    right=p.offline and "AWAY" or (match.active==p and "TURN" or "P"..seat),
+                    enabled=false,info=true,tint=GRAY,right_tint=p.offline and RED or BLUE}
+            else
+                rows[#rows+1]={id="seat"..seat,text="EMPTY SEAT",enabled=false,info=true,tint=GRAY}
+            end
+        end
+        rows[#rows+1]={id="progress",text="ROUND "..(match.round or 1).." OF "..match.round_limit,
+            enabled=false,info=true,tint=BLUE}
+        rows[#rows+1]={id="busy",text=match.paused and "MATCH PAUSED" or
+            (match.phase=="results" and "GAME OVER" or "TABLE IN USE"),enabled=false,info=true}
+        if watch then rows[#rows+1]={id="spectate",text="SPECTATE",tint=GREEN} end
+        rows[#rows+1]={id="exit",text="EXIT"}
+        return rows
+    end
     local rows,member,ready={},nil,0
     local host=l and l.host==id
     for i=1,maximum do
