@@ -201,12 +201,12 @@ Net:on("virtual_input",function(event)
                     refresh(g)
                 end
                 return
-            else return end
+            end
             if old_family~=s.family or old_variant~=s.variant then
                 Sfx.play(p.player_id,"select")
                 if not draw(g,p) then g.selection_error=true end
+                return
             end
-            return
         end
     end
 end)
