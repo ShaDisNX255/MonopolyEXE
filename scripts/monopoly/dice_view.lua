@@ -4,6 +4,7 @@ local C=require("scripts/monopoly/config")
 local Font=require("scripts/monopoly/font")
 local D={}
 local Names=require("scripts/monopoly/names")
+local Audience=require("scripts/monopoly/audience")
 local TEX="/server/assets/ui/DICE_ROLL.png"
 local ANIM="/server/assets/ui/DICE_ROLL.animation"
 local ID="monopoly_dice_face"
@@ -30,7 +31,7 @@ function D.preload(id)
 end
 local function sound(g,path)
     if not path then return end
-    for _,p in ipairs(g.players) do
+    for _,p in ipairs(Audience.all(g)) do
         attempt(Net.play_sound_for_player,p.player_id,path)
     end
 end
@@ -46,7 +47,7 @@ local function draw_state(g,s,state)
         if s.die==1 then r,gc,b=255,145,145
         elseif s.die==6 then r,gc,b=134,255,145 end
     end
-    for _,p in ipairs(g.players) do
+    for _,p in ipairs(Audience.all(g)) do
         if s.allocated[p] then
             attempt(Net.player_draw_sprite,p.player_id,ID,{
                 id=ID.."_obj",x=240,y=127,z=Z,sx=3,sy=3,anim_state=state,
@@ -54,27 +55,31 @@ local function draw_state(g,s,state)
         end
     end
 end
-function D.suspend(g,disconnected_id)
+-- Remove one viewer without altering the dice animation, RNG or callback.
+function D.remove_viewer(g,p,disconnected)
     local s=g.dice_view
     if not s then return end
-    for _,p in ipairs(g.players) do
-        local disconnected=p.player_id==disconnected_id or not Net.is_player(p.player_id)
-        if s.allocated[p] and not disconnected then
-            attempt(Net.player_erase_sprite,p.player_id,ID.."_obj")
-            attempt(Net.player_dealloc_sprite,p.player_id,ID)
-        end
-        Font.erase(p,"dice_title",disconnected)
-        Font.erase(p,"dice_modifier",disconnected)
-        Font.erase(p,"dice_total",disconnected)
+    if s.allocated[p] and not disconnected then
+        attempt(Net.player_erase_sprite,p.player_id,ID.."_obj")
+        attempt(Net.player_dealloc_sprite,p.player_id,ID)
     end
-    s.allocated={}
+    s.allocated[p]=nil
+    Font.erase(p,"dice_title",disconnected)
+    Font.erase(p,"dice_modifier",disconnected)
+    Font.erase(p,"dice_total",disconnected)
+end
+function D.suspend(g,disconnected_id)
+    if not g.dice_view then return end
+    for _,p in ipairs(Audience.all(g)) do
+        D.remove_viewer(g,p,p.player_id==disconnected_id or not Net.is_player(p.player_id))
+    end
 end
 function D.clear(g,disconnected_id)
     D.suspend(g,disconnected_id)
     g.dice_view=nil -- retire callback before gameplay continues
 end
 local function restore_view(g,s)
-    for _,p in ipairs(g.players) do
+    for _,p in ipairs(Audience.all(g)) do
         s.allocated[p]=attempt(Net.player_alloc_sprite,p.player_id,ID,
             {texture_path=TEX,anim_path=ANIM,anim_state="ROLL_ANIMATION"})
         text(p,"title",s.title,65,math.min(1.5,464/(#s.title*7)),WHITE)
@@ -115,7 +120,7 @@ function D.tick(g,delta)
         s.elapsed=0 -- preserve full result hold even after a long tick
         draw_state(g,s,"ROLL_"..s.die)
         sound(g,C.dice_stop_sfx)
-        for _,p in ipairs(g.players) do
+        for _,p in ipairs(Audience.all(g)) do
             text(p,"total","TOTAL "..s.total,205,2,result_tint(s))
         end
         return

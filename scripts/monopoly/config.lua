@@ -75,6 +75,18 @@ C.chip_rewards = {
         {chip="FullCust",weight=15},{chip="NorthWind",weight=10},
         {chip="AreaSteal",weight=4},{chip="AntiDmg",weight=1}},
 }
+-- Grass corner: guaranteed chip on a normal landing; 70% basic,
+-- 24% mid-tier, 6% high-tier. Independent of position/net worth.
+C.grass_space=6
+C.chip_rewards.grass={
+    {chip="Cannon",weight=16},{chip="AirShot1",weight=14},
+    {chip="MiniBomb",weight=12},{chip="Sword",weight=10},
+    {chip="Barrier",weight=10},{chip="Thunder",weight=8},
+    {chip="NorthWind",weight=5},{chip="AirShot2",weight=5},
+    {chip="Spreader",weight=5},{chip="LongSword",weight=5},
+    {chip="FullCust",weight=4},{chip="Invis",weight=3},
+    {chip="AntiDmg",weight=2},{chip="AreaSteal",weight=1},
+}
 -- Add a 20% green / 30% blue chip chance while retaining 100 total weight.
 -- Preserve all Phase 5 item effects; rebalance cash probabilities only.
 C.mystery_rewards.green[1].weight=15
@@ -94,7 +106,7 @@ C.test_start_positions={}
 C.selection_seconds=60
 C.reconnect_seconds=60
 C.shop_seconds=30
--- Normal landing only; space 6 is now a neutral corner.
+-- Normal landing only; space 6 is the free chip corner.
 C.shop_spaces={[11]="HIGSBY'S",[16]="ASTER LAND"}
 -- One roll per Higsby's visit, then 1 or 2 distinct higher-tier chips.
 C.higsby_space=11
@@ -113,7 +125,7 @@ C.shop_stock={
     {chip="Spreader",price=200,tier=1,lines={"100Z DAMAGE","WHOLE SIDE","OF BOARD"}},
     {chip="LongSword",price=200,tier=1,lines={"200Z DAMAGE","NEXT 2 SPACES","EITHER WAY"}},
     {chip="FullCust",price=150,tier=1,lines={"REROLL AFTER","ROLLING DICE"}},
-    {chip="Invis",price=200,tier=2,lines={"AVOID ATTACKS","2 TURN CYCLES","NO CHIP REWARDS"}},
+    {chip="Invis",price=200,tier=2,lines={"AVOID ATTACKS","2 TURN CYCLES","USES 1 SLOT"}},
     {chip="AntiDmg",price=200,tier=2,lines={"BLOCK ATTACK","COUNTER 100Z","ONE HIT"}},
     {chip="AreaSteal",price=300,tier=2,lines={"TAKE PROPERTY","INSTEAD OF","PAYING RENT"}},
 }

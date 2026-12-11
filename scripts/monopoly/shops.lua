@@ -86,11 +86,7 @@ function S.open(g,p,valid,finish)
     local V=require("scripts/monopoly/visuals")
     local Inventory=require("scripts/monopoly/inventory")
     local title=assert(C.shop_spaces[p.position],"Not a shop space")
-    if not Chips.can_receive(p) then
-        Dialog.notice(g,p,title,"INVIS PREVENTS YOU FROM RECEIVING CHIPS!",finish)
-        return
-    end
-    local stock=S.visit_stock(g,p,p.position)
+     local stock=S.visit_stock(g,p,p.position)
     local by_id,rows={},{}
     for _,entry in ipairs(stock) do
         by_id[entry.chip]=entry
@@ -104,7 +100,7 @@ function S.open(g,p,valid,finish)
         local lines={}
         for _,line in ipairs(entry.lines) do lines[#lines+1]=line end
         if p.money<entry.price then lines[#lines+1]="NOT ENOUGH Z"
-        elseif #Chips.inventory(p)>=Chips.capacity then lines[#lines+1]="INVENTORY FULL" end
+        elseif not Chips.has_room(p) then lines[#lines+1]="INVENTORY FULL" end
         return {title=entry.chip,texture="/server/assets/chips/previews/"..entry.chip..".png",
             lines=lines,price=entry.price,price_tint=price_tint(p,entry)}
     end
@@ -120,7 +116,7 @@ function S.open(g,p,valid,finish)
             local entry=by_id[choice]
             local left=token and token.remaining or 0
             if not entry or left<=0 then finish(); return end
-            if p.money<entry.price or not Chips.can_receive(p) then
+            if p.money<entry.price then
                 browse(left,choice); return
             end
             local function confirm_purchase(seconds,slot)
@@ -138,7 +134,7 @@ function S.open(g,p,valid,finish)
                     else browse(confirm and confirm.remaining or 0,choice) end
                 end)
             end
-            if #Chips.inventory(p)<Chips.capacity then confirm_purchase(left)
+            if Chips.has_room(p) then confirm_purchase(left)
             else
                 local replace
                 replace=Inventory.replace(g,p,entry.chip,left,function(slot)

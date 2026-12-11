@@ -1,6 +1,7 @@
 -- Compact animated opponent HUD; separate native allocation per seat.
 local Font=require("scripts/monopoly/font")
 local H={}
+local Audience=require("scripts/monopoly/audience")
 local COLORS={{r=255,g=91,b=91,color_mode=2},{r=118,g=238,b=86,color_mode=2},
     {r=97,g=167,b=255,color_mode=2},{r=255,g=116,b=191,color_mode=2}}
 local MINT={r=158,g=246,b=177,color_mode=2}
@@ -8,9 +9,12 @@ local RED={r=255,g=115,b=105,color_mode=2}
 local GOLD={r=255,g=213,b=96,color_mode=2}
 local DELTA_SECONDS=2
 local function safe(fn,...)
-    local ok,err=pcall(fn,...)
-    if not ok then print("[MonopolyEXE] Opponent HUD: "..tostring(err)) end
-    return ok
+    local ok,result=pcall(fn,...)
+    if not ok or result==false then
+        print("[MonopolyEXE] Opponent HUD: "..tostring(result))
+        return false
+    end
+    return true
 end
 local function erase(viewer,seat,disconnected)
     local rec=viewer.opponent_hud and viewer.opponent_hud[seat]
@@ -29,9 +33,49 @@ function H.clear(viewer,disconnected)
     for seat=1,4 do erase(viewer,seat,disconnected) end
     viewer.opponent_hud=nil
 end
+-- The client can retain sprite ID bindings even after deallocation.
+-- Match the selector's stable texture/animation strategy, also including
+-- state so a seat never inherits another virus's initial animation.
+local function preview_spec(q)
+    local v=q.selected_virus
+    if v and v.preview then
+        local suffix=v.preview_pack=="wave2" and "_wave2" or ""
+        return "atlas"..suffix.."_"..v.preview,
+            "/server/assets/ui/virus_previews"..suffix..".png",
+            "/server/assets/ui/virus_previews"..suffix..".animation",v.preview
+    end
+    if not q.texture or not q.animation then return end
+    -- Escape separators as well as punctuation so no two paths alias.
+    local function key(path)
+        return (path:gsub("[^A-Za-z0-9]",function(ch)
+            return string.format("_%02x",string.byte(ch))
+        end))
+    end
+    return "ow_"..key(q.texture).."__"..key(q.animation),q.texture,q.animation,"IDLE_DL"
+end
+local function draw_preview(viewer,rec,y,now)
+    if rec.drawn_y==y then return end
+    if rec.retry_at and now<rec.retry_at then return end
+    if not rec.allocated then
+        local ready=true
+        if Net.provide_asset_for_player then
+            ready=safe(Net.provide_asset_for_player,viewer.player_id,rec.texture)
+                and safe(Net.provide_asset_for_player,viewer.player_id,rec.anim)
+        end
+        if ready then
+            rec.allocated=safe(Net.player_alloc_sprite,viewer.player_id,rec.id,
+                {texture_path=rec.texture,anim_path=rec.anim,anim_state=rec.state})
+        end
+    end
+    if rec.allocated and safe(Net.player_draw_sprite,viewer.player_id,rec.id,
+        {id=rec.id.."_obj",x=22,y=y,z=11,sx=.85,sy=.85,anim_state=rec.state}) then
+        rec.drawn_y=y
+        rec.retry_at=nil
+    else rec.retry_at=now+1 end
+end
 function H.refresh(g)
     local now=g.ui_elapsed or 0
-    for _,viewer in ipairs(g.players) do
+    for _,viewer in ipairs(Audience.all(g)) do
         if not viewer.offline and not viewer.result_left and not viewer.forfeit_pending and Net.is_player(viewer.player_id) then
             viewer.opponent_hud=viewer.opponent_hud or {}
             local targets={}
@@ -44,26 +88,22 @@ function H.refresh(g)
                 local seat=q.seat
                 used[seat]=true
                 local y=303-(#targets-i)*36
+                local key,texture,anim,state=preview_spec(q)
                 local rec=viewer.opponent_hud[seat]
-                if not rec then
-                    local v=q.selected_virus
-                    local suffix=v and v.preview_pack=="wave2" and "_wave2" or ""
-                    local texture=v and v.preview and ("/server/assets/ui/virus_previews"..suffix..".png") or q.texture
-                    local anim=v and v.preview and ("/server/assets/ui/virus_previews"..suffix..".animation") or q.animation
-                    local state=v and v.preview or "IDLE_DL"
-                    rec={id="monopoly_opp_"..seat,state=state}
-                    viewer.opponent_hud[seat]=rec
-                    if texture and anim then
-                        rec.allocated=safe(Net.player_alloc_sprite,viewer.player_id,rec.id,
-                            {texture_path=texture,anim_path=anim,anim_state=state})
-                    end
+                if rec and rec.preview_key~=key then
+                    erase(viewer,seat,false)
+                    rec=nil
                 end
+                if not rec then
+                    rec={id="monopoly_opp_"..seat.."_"..(key or "pending"),
+                        preview_key=key,texture=texture,anim=anim,state=state}
+                    viewer.opponent_hud[seat]=rec
+                end
+                if key then draw_preview(viewer,rec,y,now) end
                 local moved=rec.y~=y
                 if moved then
                     rec.y=y
-                    if rec.allocated then safe(Net.player_draw_sprite,viewer.player_id,rec.id,
-                        {id=rec.id.."_obj",x=22,y=y,z=11,sx=.85,sy=.85,anim_state=rec.state}) end
-                    Font.draw(viewer,"opp_seat_"..seat,"P"..seat,44,y-17,1.25,
+                     Font.draw(viewer,"opp_seat_"..seat,"P"..seat,44,y-17,1.25,
                         {tint=COLORS[seat],shadow=true})
                 end
                 local changed=rec.money~=q.money

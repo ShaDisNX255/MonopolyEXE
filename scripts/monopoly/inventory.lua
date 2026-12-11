@@ -8,6 +8,9 @@ local descriptions={}
 for _,entry in ipairs(C.shop_stock) do descriptions[entry.chip]=entry.lines end
 function I.spec(p,title,replace,new_chip)
     local rows={}
+    if p.shield=="invis" then
+        rows[#rows+1]={id="invis_active",text="INVIS ACTIVE",enabled=false,info=true}
+    end
     for i,chip in ipairs(B.inventory(p)) do
         rows[#rows+1]={id=i,text=chip}
     end

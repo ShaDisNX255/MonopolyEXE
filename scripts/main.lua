@@ -19,6 +19,8 @@ local Rules = require("scripts/monopoly/rules")
 local Font = require("scripts/monopoly/font")
 local Names = require("scripts/monopoly/names")
 local Inventory = require("scripts/monopoly/inventory")
+local Audience = require("scripts/monopoly/audience")
+local Enums = require("scripts/libs/enums")
 
 local LOBBY, BOARD = "default", "Table1"
 local MIN_PLAYERS, MAX_PLAYERS = Config.min_players, Config.max_players
@@ -205,6 +207,31 @@ local function request_return(p)
     local pos = p.lobby_position
     Net.transfer_player(id, LOBBY, false, pos.x, pos.y, pos.z, p.lobby_direction)
 end
+-- Leaving as a spectator is independent of turn state and reconnect recovery.
+local function leave_spectator(g,p,disconnected,return_to_lobby)
+    if not Audience.remove(g,p) then return end
+    Dice.remove_viewer(g,p,disconnected)
+    Menu.close(p.player_id,disconnected)
+    Visuals.clear_hud(p,disconnected)
+    if not disconnected and Net.is_player(p.player_id) then
+        Net.unlock_player_camera(p.player_id)
+        if return_to_lobby then request_return(p)
+        else Net.unlock_player_input(p.player_id) end
+    end
+    log(Names.display(p).." stopped spectating")
+end
+Net:on("virtual_input",function(event)
+    local g=game
+    local p=g and Audience.find(g,event.player_id)
+    if not p or p.spectator_arm>0 then return end
+    for _,input in ipairs(event.events or {}) do
+        if input.state==Enums.InputState.PRESSED and input.name==Enums.InputEvent.CANCEL then
+            leave_spectator(g,p,false,true)
+            return
+        end
+    end
+end)
+
 local function finish_game(g, reason, disconnected_id)
     if game ~= g or g.phase == "ending" then return end
     g.phase = "ending" -- invalidate all old turn callbacks immediately
@@ -215,17 +242,17 @@ local function finish_game(g, reason, disconnected_id)
     Dice.clear(g,disconnected_id)
     Dialog.clear(g,disconnected_id)
     Dialog.stop_turn(g)
-    for _, p in ipairs(g.players) do
+    for _, p in ipairs(Audience.all(g)) do
         local disconnected = p.player_id == disconnected_id or not Net.is_player(p.player_id)
         Menu.close(p.player_id, disconnected)
         Visuals.clear_hud(p, disconnected)
         if not disconnected then Net.unlock_player_camera(p.player_id) end
     end
-    for _, p in ipairs(g.players) do remove_piece(p) end
+    for _, p in ipairs(Audience.all(g)) do remove_piece(p) end
     Visuals.restore_board(g)
     game = nil
     reconnect_candidates={}
-    for _, p in ipairs(g.players) do
+    for _, p in ipairs(Audience.all(g)) do
         local id = p.player_id
         if id ~= disconnected_id and Net.is_player(id) then
             -- A transfer still in flight may complete after the abort. Keep
@@ -701,6 +728,11 @@ Net:on("player_area_transfer", function(event)
     if area ~= LOBBY and lobby and find_player(lobby, id) then leave_lobby(lobby, id) end
     if area ~= LOBBY and prompts[id] then finish_menu(id, prompts[id]) end
     local g = game
+    local spectator=g and Audience.find(g,id)
+    if spectator then
+        if area~=BOARD then leave_spectator(g,spectator,false,false) end
+        return
+    end
     local p = g and find_player(g, id)
     if not p then return end
     if p.rejoining then
@@ -735,6 +767,8 @@ Net:on("player_disconnect", function(event)
     prompts[id], return_pending[id], reconnect_candidates[id] = nil, nil, nil
     if lobby then leave_lobby(lobby, id) end
     local g=game
+    local spectator=g and Audience.find(g,id)
+    if spectator then leave_spectator(g,spectator,true,false); return end
     local p=g and find_player(g,id)
     if not p then Menu.close(id,true); return end
     if g.phase=="results" then
@@ -803,6 +837,10 @@ show_results=function(g, reason)
         if g.results_remaining==0 then finish_game(g,reason,disconnected_id) end
     end
     Visuals.show_results(g)
+    for _,p in ipairs(g.spectators or {}) do
+        p.return_notice=reason.." "..headline
+        Visuals.show_spectator_result(p,headline)
+    end
     local function send(p, index)
         if game ~= g or g.phase ~= "results" or acknowledged[p] then return end
         if not in_area(p.player_id, BOARD) or index > #messages then
@@ -831,36 +869,41 @@ complete_turn=function(g, p)
     g.phase, g.elapsed = "landed", 0
 end
 
+-- Both Mystery Data and the grass corner use the same two-slot reward
+-- flow. The chosen chip is captured once, even across reconnects.
+local function award_chip(g,p,chip,title)
+    g.phase="chip_reward"
+    Net.play_sound_for_player(p.player_id,MYSTERY_SFX)
+    local function received(slot,accept)
+        if not is_turn(g,p,"chip_reward") then return end
+        if accept then Chips.store(p,chip,slot) end
+        Visuals.show_chip(p)
+        log(Names.display(p).." found "..chip.."; held "..table.concat(Chips.inventory(p),", "))
+        complete_turn(g,p)
+    end
+    if not Chips.has_room(p) then
+        Inventory.replace(g,p,chip,Config.confirm_seconds,function(slot)
+            received(slot,type(slot)=="number")
+        end)
+    else
+        assert(Chips.store(p,chip))
+        Visuals.show_chip(p)
+        Dialog.notice(g,p,title,"Got "..chip.." Battle Chip!",function()
+            received(nil,false)
+        end)
+    end
+end
+
 local function resolve_mystery(g,p,color)
     g.phase="mystery_access"
     Dialog.notice(g,p,"MYSTERY DATA","Accessing mystery data...",function()
         if not is_turn(g,p,"mystery_access") then return end
         local reward=Mystery.choose(color)
         if reward.kind=="chip" then
-            if not Config.use_custom_menus or not Chips.can_receive(p) then
+            if not Config.use_custom_menus then
                 reward={kind="money",amount=Config.blocked_chip_cash[color]}
             else
-                local chip=Chips.choose(color)
-                g.phase="chip_reward"
-                Net.play_sound_for_player(p.player_id,MYSTERY_SFX)
-                local function received(slot,accept)
-                    if not is_turn(g,p,"chip_reward") then return end
-                    if accept then Chips.store(p,chip,slot) end
-                    Visuals.show_chip(p)
-                    log(Names.display(p).." found "..chip.."; held "..table.concat(Chips.inventory(p),", "))
-                    complete_turn(g,p)
-                end
-                if #Chips.inventory(p)>=Chips.capacity then
-                    Inventory.replace(g,p,chip,Config.confirm_seconds,function(slot)
-                        received(slot,type(slot)=="number")
-                    end)
-                else
-                    assert(Chips.store(p,chip))
-                    Visuals.show_chip(p)
-                    Dialog.notice(g,p,"CHIP REWARD","Got "..chip.." Battle Chip!",function()
-                        received(nil,false)
-                    end)
-                end
+                award_chip(g,p,Chips.choose(color),"CHIP REWARD")
                 return
             end
         end
@@ -895,6 +938,10 @@ end
 
 resolve_landing=function(g, p)
     local space = p.position
+    if space==Config.grass_space then
+        award_chip(g,p,Chips.choose("grass"),"FREE CHIP")
+        return
+    end
     local color=Mystery.color(g,space)
     if color then resolve_mystery(g,p,color); return end
     if Config.shop_spaces[space] then
@@ -907,7 +954,7 @@ resolve_landing=function(g, p)
     end
     local info = Config.properties[space]
     if not info then
-        -- START and the green corner have no extra landing rewards.
+        -- START has no extra landing reward beyond the pass bonus.
         complete_turn(g, p)
         return
     end
@@ -1025,7 +1072,7 @@ local function execute_chip(g,p,chip,dir,back)
         if game~=g or g.active~=p then return end
         if p.disqualified then complete_turn(g,p); return end
         g.phase="chip_message"
-        for _,q in ipairs(g.players) do Net.track_with_player_camera(q.player_id,p.bot_id) end
+        for _,q in ipairs(Audience.all(g)) do Net.track_with_player_camera(q.player_id,p.bot_id) end
         local remaining=#g.players
         for _,q in ipairs(g.players) do
             if q.bankrupt then messages[#messages+1]=Names.display(q).." IS BANKRUPT!" end
@@ -1054,7 +1101,7 @@ local function execute_chip(g,p,chip,dir,back)
         g.push_target=q
         g.push_remaining=push.steps
         g.push_direction=push.direction
-        for _,member in ipairs(g.players) do
+        for _,member in ipairs(Audience.all(g)) do
             Net.track_with_player_camera(member.player_id,q.bot_id)
         end
         g.push_done=function()
@@ -1088,7 +1135,7 @@ open_player_turn=function(g,p,extra,remaining)
         Dialog.clear(g)
         Dialog.stop_turn(g)
         Preview.clear(g)
-        for _,member in ipairs(g.players) do
+        for _,member in ipairs(Audience.all(g)) do
             Net.track_with_player_camera(member.player_id,p.bot_id)
         end
         Visuals.show_turn(g,p)
@@ -1197,6 +1244,9 @@ next_turn=function(g)
         end
         Net.track_with_player_camera(member.player_id, p.bot_id)
     end
+    for _,viewer in ipairs(g.spectators or {}) do
+        Net.track_with_player_camera(viewer.player_id,p.bot_id)
+    end
     Chips.begin_turn(p)
     Visuals.show_turn(g,p)
     for _,member in ipairs(g.players) do Visuals.show_chip(member) end
@@ -1250,7 +1300,14 @@ release_player=function(g,p,bankruptcy)
     for i,member in ipairs(g.players) do
         if member==p then table.remove(g.players,i); break end
     end
-    if online then
+    if online and bankruptcy and in_area(p.player_id,BOARD) then
+        -- The seat has already been removed from every gameplay collection.
+        -- Leave the client's input locked and keep its original lobby return point.
+        Audience.add(g,p)
+        p.timer_text=nil
+        Net.lock_player_input(p.player_id)
+        Visuals.show_spectator(p)
+    elseif online then
         Net.unlock_player_camera(p.player_id)
         -- Keep an in-flight reconnect reservation until its transfer lands.
         if p.rejoining and not in_area(p.player_id,BOARD) then
@@ -1274,14 +1331,19 @@ settle_bankruptcy=function(g)
     g.eliminated=g.eliminated or {}
     for _,p in ipairs(bankrupt) do
         g.eliminated[#g.eliminated+1]={name=Names.display(p),seat=p.seat}
-        p.return_notice="YOU ARE BANKRUPT! YOUR PROPERTIES HAVE RETURNED TO THE BANK."
         release_player(g,p,true)
         reflow_tile(g,p.position)
     end
     local tracked=g.active
     if not tracked or tracked.disqualified then tracked=g.players[1] end
-    for _,p in ipairs(g.players) do
+    for _,p in ipairs(Audience.all(g)) do
         Net.track_with_player_camera(p.player_id,tracked.bot_id)
+    end
+    if g.active and not g.active.disqualified then Visuals.show_turn(g,g.active)
+    else
+        for _,p in ipairs(g.spectators or {}) do
+            Font.erase(p,"turn",false)
+        end
     end
     Visuals.refresh_opponents(g)
     if #g.players==1 then show_results(g,reason); return true end
@@ -1299,6 +1361,11 @@ local function restore_hud(g)
             Visuals.show_chip(p)
         else Font.clear(p,false) end
     end
+    for _,p in ipairs(g.spectators or {}) do
+        Visuals.clear_pause(p,false)
+        p.timer_text=nil
+        Visuals.show_spectator(p)
+    end
     if g.hud_ready then Visuals.refresh_opponents(g) end
     if g.hud_ready and g.active and not g.active.disqualified then
         Visuals.show_turn(g,g.active)
@@ -1309,7 +1376,7 @@ local function restore_hud(g)
     local tracked=g.phase=="chip_push" and g.push_target or g.active
     if not tracked or tracked.disqualified then tracked=g.players[1] end
     if tracked and tracked.bot_id then
-        for _,p in ipairs(g.players) do Net.track_with_player_camera(p.player_id,tracked.bot_id) end
+        for _,p in ipairs(Audience.all(g)) do Net.track_with_player_camera(p.player_id,tracked.bot_id) end
     end
 end
 
@@ -1427,6 +1494,11 @@ Net:on("tick", function(event)
     local dt = event.delta_time
     -- Expire timers before queued Confirm callbacks on the same tick.
     local before=game
+    if before then
+        for _,p in ipairs(before.spectators or {}) do
+            p.spectator_arm=math.max(0,p.spectator_arm-dt)
+        end
+    end
     -- Cosmetic elapsed time is driven by the server tick, frozen on pause.
     if before and not before.paused then before.ui_elapsed=(before.ui_elapsed or 0)+dt end
     if before and not before.paused and Dialog.tick(before,dt) then

@@ -71,6 +71,14 @@ function B.inventory(p)
     p.chips=p.chips or {}
     return p.chips
 end
+-- Active Invis reserves one slot without remaining a usable inventory chip.
+-- Expiration, NorthWind, or replacing the defense releases that reservation.
+function B.slot_limit(p)
+    return B.capacity-(p.shield=="invis" and 1 or 0)
+end
+function B.has_room(p)
+    return #B.inventory(p)<B.slot_limit(p)
+end
 function B.has(p,chip)
     for _,held in ipairs(B.inventory(p)) do if held==chip then return true end end
     return false
@@ -80,9 +88,9 @@ function B.can_use(p,chip)
         and C.chips[chip]~=nil and B.has(p,chip)
 end
 function B.can_store(p,chip,slot)
-    if p.bankrupt or p.disqualified or not C.chips[chip] or not B.can_receive(p) then return false end
+    if p.bankrupt or p.disqualified or not C.chips[chip] then return false end
     local list=B.inventory(p)
-    if #list<B.capacity then return slot==nil end
+    if #list<B.slot_limit(p) then return slot==nil end
     return type(slot)=="number" and slot%1==0 and list[slot]~=nil and list[slot]~=chip
 end
 function B.store(p,chip,slot)
@@ -105,7 +113,6 @@ function B.choose(color,random)
     local n=(random or math.random)(1,total)
     for _,r in ipairs(pool) do n=n-r.weight; if n<=0 then return r.chip end end
 end
-function B.can_receive(p) return p.shield~="invis" end
 function B.defend(p,chip)
     local shield=C.chips[chip].shield
     if not shield or not B.consume(p,chip) then return false end
