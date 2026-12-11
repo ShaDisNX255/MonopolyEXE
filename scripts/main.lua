@@ -882,7 +882,9 @@ local function award_chip(g,p,chip,title)
         complete_turn(g,p)
     end
     if not Chips.has_room(p) then
-        Inventory.replace(g,p,chip,Config.confirm_seconds,function(slot)
+        Inventory.reward_offer(g,p,chip,function()
+            return is_turn(g,p,"chip_reward")
+        end,function(slot)
             received(slot,type(slot)=="number")
         end)
     else

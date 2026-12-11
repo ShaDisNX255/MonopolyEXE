@@ -24,7 +24,7 @@ R.topics={
     {title="MYSTERY DATA",pages={
         "Green and blue Mystery Data give Zenny, Battle Chips or special effects. Blue data generally has better rewards. Green data may be corrupted.",
         "HPMemory adds 2 to your next roll. BugFrag limits your next roll to 1 through 3. FullEnergy gives you another roll this turn.",
-        "You can hold two Battle Chips. If both slots are full, choose which one to replace or decline. The blue Mystery Data changes position between completed turns.",
+        "You can hold two Battle Chips. If your inventory is full, a free chip reward shows its artwork and effects first. Choose Yes to select a chip to replace, or No to keep your current chips. The blue Mystery Data changes position between completed turns.",
     }},
     {title="BATTLE CHIPS",pages={
         "Hold up to two Battle Chips but use only one per turn. Open Use Chip to see their artwork and effects. Attack chips make opponents lose Zenny, and some push or slow them. Check the marked tiles before confirming.",

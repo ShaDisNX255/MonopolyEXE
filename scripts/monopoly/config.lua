@@ -134,6 +134,9 @@ C.turn_seconds=60
 C.purchase_seconds=15
 C.trade_seconds=20
 C.confirm_seconds=15
+-- Free chip rewards with full inventory: separate read/replace budgets.
+C.reward_offer_seconds=20
+C.reward_replace_seconds=20
 C.notice_seconds=8
 -- Cosmetic only: neither animation duration affects the actual dice RNG.
 -- ROLL_ANIMATION has 18 frames at 0.06s each.
