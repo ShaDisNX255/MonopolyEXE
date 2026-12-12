@@ -6,8 +6,20 @@ local Dialog=require("scripts/monopoly/timed_dialog")
 local I={}
 local descriptions={}
 for _,entry in ipairs(C.shop_stock) do descriptions[entry.chip]=entry.lines end
+local INFO={r=18,g=42,b=100,color_mode=2}
+local GREEN={r=0,g=100,b=48,color_mode=2}
+local RED={r=155,g=42,b=42,color_mode=2}
+local function chip_profile(chip)
+    local lines={}
+    for _,line in ipairs(descriptions[chip] or {}) do lines[#lines+1]=line end
+    return {title=chip,texture="/server/assets/chips/previews/"..chip..".png",lines=lines}
+end
 function I.spec(p,title,replace,new_chip)
     local rows={}
+    if replace then
+        rows[#rows+1]={id="incoming",text="NEW "..new_chip,enabled=false,info=true,tint=GREEN}
+        rows[#rows+1]={id="prompt",text="REPLACE WHICH CHIP",enabled=false,info=true,tint=INFO}
+    end
     if p.shield=="invis" then
         rows[#rows+1]={id="invis_active",text="INVIS ACTIVE",enabled=false,info=true}
     end
@@ -19,14 +31,14 @@ function I.spec(p,title,replace,new_chip)
         profile=function(row)
             local chip=B.inventory(p)[row.id]
             if not chip then return end
-            local lines={}
-            for _,line in ipairs(descriptions[chip] or {}) do lines[#lines+1]=line end
+            local profile=chip_profile(chip)
+            local lines=profile.lines
             if replace then
                 lines[#lines+1]=chip==new_chip and "SAME CHIP" or "REPLACE THIS"
             elseif p.chip_used then lines[#lines+1]="USED THIS TURN"
             elseif C.chips[chip].utility=="steal" then lines[#lines+1]="ON LANDING"
             elseif C.chips[chip].utility=="reroll" then lines[#lines+1]="AFTER ROLL" end
-            return {title=chip,texture="/server/assets/chips/previews/"..chip..".png",lines=lines}
+            return profile
         end}
 end
 function I.open(ctx,choose)
@@ -46,6 +58,35 @@ function I.open(ctx,choose)
     if not Menu.open(p.player_id,spec) then ctx.back() end
 end
 function I.replace(g,p,chip,seconds,callback)
-    return Dialog.open(g,p,I.spec(p,"NEW "..chip,true,chip),seconds,"back",callback)
+    return Dialog.open(g,p,I.spec(p,"REPLACE CHIP",true,chip),seconds,"back",callback)
+end
+
+-- Free rewards reveal the incoming chip before asking for a replacement.
+-- Both answers always display the same reward artwork and description.
+-- No inventory mutation occurs here: the caller commits a valid slot.
+function I.reward_offer(g,p,chip,valid,callback)
+    if not valid() then return end
+    local rows={
+        {id="found",text="YOU GOT",enabled=false,info=true,tint=INFO},
+        {id="incoming",text=chip,enabled=false,info=true,tint=GREEN},
+        {id="full",text="INVENTORY FULL",enabled=false,info=true,tint=INFO},
+        {id="prompt",text="REPLACE A CHIP",enabled=false,info=true,tint=INFO},
+        {id="yes",text="YES",tint=GREEN},
+        {id="no",text="NO",tint=RED},
+    }
+    return Dialog.open(g,p,{
+        title="NEW CHIP",large=true,font_owner=p,rows=rows,initial_id="no",
+        profile=function() return chip_profile(chip) end,
+    },C.reward_offer_seconds,"no",function(choice)
+        if not valid() then return end
+        if choice~="yes" then callback("back"); return end
+        -- Fresh replacement deadline, independent of time spent reading.
+        I.replace(g,p,chip,C.reward_replace_seconds,function(slot)
+            if not valid() then return end
+            if type(slot)=="number" and B.can_store(p,chip,slot) then
+                callback(slot)
+            else callback("back") end
+        end)
+    end)
 end
 return I
