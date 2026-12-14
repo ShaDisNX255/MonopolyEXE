@@ -46,8 +46,14 @@ local C=require("scripts/monopoly/config")
 assert(C.round_options[2]==15)
 assert(L.next_round(25,C.round_options)==0)
 assert(L.next_round(0,C.round_options)==10)
-assert(row(L.rows(l,"a",2,4,0,false),"rounds").text=="ROUNDS UNLIMITED")
-assert(row(L.rows(l,"b",2,4,0,false),"length").text=="ROUNDS UNLIMITED")
+for _,limit in ipairs(C.round_options) do
+    local expected=limit==0 and "UNLIMITED" or tostring(limit)
+    local host=row(L.rows(l,"a",2,4,limit,false),"rounds")
+    local guest=row(L.rows(l,"b",2,4,limit,false),"length")
+    assert(host.text=="ROUNDS" and host.right==expected and host.right_max==9 and host.enabled)
+    assert(guest.text=="ROUNDS" and guest.right==expected and guest.right_max==9 and not guest.enabled)
+end
+assert(L.signature(L.rows(l,"a",2,4,25,false))~=L.signature(L.rows(l,"a",2,4,0,false)))
 local live={players={{seat=1,name="Host"},{seat=2,name="Guest"}},round=101,round_limit=0}
 assert(row(L.rows(nil,"guest",2,4,15,true,live,true),"progress").text=="ROUND 101 NO LIMIT")
 print("Unlimited lobby and spectator display tests passed")

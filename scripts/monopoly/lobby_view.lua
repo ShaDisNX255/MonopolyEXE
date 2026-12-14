@@ -59,12 +59,17 @@ function L.rows(l,id,minimum,maximum,rounds,busy,match,watch)
     local function add(id,text,enabled,right,tint)
         rows[#rows+1]={id=id,text=text,enabled=enabled,right=right,tint=tint}
     end
+    local function add_round_setting(id,editable)
+        add(id,"ROUNDS",editable,rounds==Rounds.unlimited and "UNLIMITED" or tostring(rounds))
+        -- The round label is short enough to fit a nine-character value.
+        rows[#rows].right_max=9
+    end
     if busy then
         add("busy","TABLE IN USE",false)
     elseif not l then
         add("host","HOST GAME",true)
     elseif host then
-        add("rounds",Rounds.setting(rounds),true,"CHANGE")
+        add_round_setting("rounds",true)
         local can_start=#l.players>=minimum and ready==#l.players
         add("start",can_start and "START GAME" or
             (#l.players<minimum and ("NEED "..minimum.." PLAYERS") or "WAITING FOR READY"),can_start,nil,can_start and GREEN or nil)
@@ -77,7 +82,7 @@ function L.rows(l,id,minimum,maximum,rounds,busy,match,watch)
         add("join",#l.players<maximum and "JOIN GAME" or "TABLE FULL",#l.players<maximum)
     end
     if l and not host and not busy then
-        add("length",Rounds.setting(rounds),false)
+        add_round_setting("length",false)
     end
     add("exit","EXIT",true)
     return rows
@@ -87,7 +92,7 @@ function L.signature(rows)
     for _,row in ipairs(rows) do
         local t,rt=row.tint or {},row.right_tint or {}
         parts[#parts+1]=table.concat({row.id,row.text,row.right or "",
-            tostring(row.enabled),tostring(t.r),tostring(t.g),tostring(t.b),
+            tostring(row.enabled),tostring(row.right_max),tostring(t.r),tostring(t.g),tostring(t.b),
             tostring(rt.r),tostring(rt.g),tostring(rt.b)},"|")
     end
     return table.concat(parts,"\n")

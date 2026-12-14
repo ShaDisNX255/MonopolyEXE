@@ -101,7 +101,7 @@ local function row_signature(row)
     if not row then return "" end
     local tint,right=row.tint or {},row.right_tint or {}
     return table.concat({tostring(row.text),tostring(row.right or ""),
-        tostring(row.enabled),tostring(row.info),tostring(tint.r),tostring(tint.g),
+        tostring(row.enabled),tostring(row.info),tostring(row.right_max),tostring(tint.r),tostring(tint.g),
         tostring(tint.b),tostring(tint.color_mode),tostring(right.r),
         tostring(right.g),tostring(right.b),tostring(right.color_mode)}, "|")
 end
@@ -120,7 +120,7 @@ local function draw_rows(s)
                     or {r=140,g=140,b=140,color_mode=2}
                 local k=s.scale/PANEL_SCALE
                 local y=s.y+math.floor((32+(i-1)*26)*k)
-                local right=s.large and row.right and tostring(row.right):sub(1,6)
+                local right=s.large and row.right and tostring(row.right):sub(1,row.right_max or 6)
                 if not Font.draw(s.font,line,tostring(row.text):sub(1,right and 16 or 20),
                     s.x+math.floor(26*k),y,s.text_scale,{z=Z+1,tint=tint}) then drawn=false end
                 if right then
