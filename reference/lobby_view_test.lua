@@ -40,3 +40,14 @@ local solo={host="a",players={{player_id="a",name="Host",ready=true}}}
 local start=row(L.rows(solo,"a",2,4,15,false),"start")
 assert(not start.enabled and start.text=="NEED 2 PLAYERS")
 print("Production minimum mock test passed")
+
+-- Fourth option is unlimited; existing options retain their order.
+local C=require("scripts/monopoly/config")
+assert(C.round_options[2]==15)
+assert(L.next_round(25,C.round_options)==0)
+assert(L.next_round(0,C.round_options)==10)
+assert(row(L.rows(l,"a",2,4,0,false),"rounds").text=="ROUNDS UNLIMITED")
+assert(row(L.rows(l,"b",2,4,0,false),"length").text=="ROUNDS UNLIMITED")
+local live={players={{seat=1,name="Host"},{seat=2,name="Guest"}},round=101,round_limit=0}
+assert(row(L.rows(nil,"guest",2,4,15,true,live,true),"progress").text=="ROUND 101 NO LIMIT")
+print("Unlimited lobby and spectator display tests passed")
