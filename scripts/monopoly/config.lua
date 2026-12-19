@@ -1,6 +1,7 @@
 -- Provisional playtest balance; all currency amounts are multiples of 50Z.
 local C = {min_players=2, max_players=4, starting_money=1500, start_reward=250,
-    round_options={10,15,25}, use_custom_menus=true}
+    round_options={10,15,25,0}, use_custom_menus=true}
+-- Round option 0 is unlimited; 15 remains the default.
 -- Board-space IDs are stable; names are the player-facing area labels.
 C.properties = {
     [2]={name="ACDC 1",group=1,price=200,rent=50}, [3]={name="ACDC 2",group=1,price=200,rent=50},

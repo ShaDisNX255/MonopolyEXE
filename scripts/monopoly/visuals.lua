@@ -6,6 +6,7 @@ local Opponents=require("scripts/monopoly/opponent_hud")
 local Chips=require("scripts/monopoly/chips")
 local Names=require("scripts/monopoly/names")
 local Audience=require("scripts/monopoly/audience")
+local Rounds=require("scripts/monopoly/rounds")
 local BOARD = "Table1"
 local Direction = require("scripts/libs/direction")
 local DEV_IDS = {[2]=43,[3]=44,[5]=45,[7]=46,[9]=48,[10]=49,
@@ -108,7 +109,7 @@ function V.show_turn(g, active)
         Font.draw(p, "turn", p == active and "YOUR TURN" or
             ("P" .. active.seat .. " TURN"), 8, 64, 1,
             {tint=p==active and GOLD or CYAN,shadow=true})
-        Font.draw(p, "round", "ROUND " .. g.round .. " OF " .. g.round_limit, 8, 76, 1,
+        Font.draw(p, "round", Rounds.progress(g), 8, 76, 1,
             {tint=CYAN,shadow=true})
     end
 end

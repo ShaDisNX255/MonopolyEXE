@@ -1,5 +1,6 @@
 -- Pure match rules; no server API dependencies.
 local C = require("scripts/monopoly/config")
+local Rounds = require("scripts/monopoly/rounds")
 local E = {}
 local groups = {}
 for space, info in pairs(C.properties) do
@@ -121,7 +122,7 @@ end
 function E.complete_turn(g)
     g.completed_turns = g.completed_turns + 1
     if g.completed_turns % #g.players == 0 then
-        if g.round >= g.round_limit then return true end
+        if Rounds.reached(g) then return true end
         g.round = g.round + 1
     end
     return false

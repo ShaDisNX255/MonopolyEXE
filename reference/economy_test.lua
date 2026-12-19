@@ -35,3 +35,13 @@ for _,limit in ipairs({10,15,25}) do
     end
 end
 print("Economy tests passed")
+
+for n=2,4 do
+    local players={}
+    for i=1,n do players[i]={seat=i} end
+    local game={players=players,round_limit=0}
+    E.begin(game)
+    for i=1,n*1000 do eq(E.complete_turn(game),false) end
+    eq(game.round,1001)
+end
+print("Unlimited economy round tests passed")

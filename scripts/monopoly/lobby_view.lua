@@ -1,6 +1,7 @@
 -- Lobby row model, adapted from WCity tournament menu's status/action rows.
 -- No net-games or Displayer dependency. All data comes from the match lobby.
 local L={}
+local Rounds=require("scripts/monopoly/rounds")
 local GREEN={r=0,g=105,b=35,color_mode=2}
 local GOLD={r=135,g=91,b=0,color_mode=2}
 local GRAY={r=95,g=100,b=108,color_mode=2}
@@ -29,7 +30,7 @@ function L.rows(l,id,minimum,maximum,rounds,busy,match,watch)
                     right=eliminated and "OUT" or nil,enabled=false,info=true,tint=GRAY,right_tint=RED}
             end
         end
-        rows[#rows+1]={id="progress",text="ROUND "..(match.round or 1).." OF "..match.round_limit,
+        rows[#rows+1]={id="progress",text=Rounds.progress(match),
             enabled=false,info=true,tint=BLUE}
         rows[#rows+1]={id="busy",text=match.paused and "MATCH PAUSED" or
             (match.phase=="results" and "GAME OVER" or "TABLE IN USE"),enabled=false,info=true}
@@ -58,12 +59,17 @@ function L.rows(l,id,minimum,maximum,rounds,busy,match,watch)
     local function add(id,text,enabled,right,tint)
         rows[#rows+1]={id=id,text=text,enabled=enabled,right=right,tint=tint}
     end
+    local function add_round_setting(id,editable)
+        add(id,"ROUNDS",editable,rounds==Rounds.unlimited and "UNLIMITED" or tostring(rounds))
+        -- The round label is short enough to fit a nine-character value.
+        rows[#rows].right_max=9
+    end
     if busy then
         add("busy","TABLE IN USE",false)
     elseif not l then
         add("host","HOST GAME",true)
     elseif host then
-        add("rounds","ROUNDS "..rounds,true,"CHANGE")
+        add_round_setting("rounds",true)
         local can_start=#l.players>=minimum and ready==#l.players
         add("start",can_start and "START GAME" or
             (#l.players<minimum and ("NEED "..minimum.." PLAYERS") or "WAITING FOR READY"),can_start,nil,can_start and GREEN or nil)
@@ -76,7 +82,7 @@ function L.rows(l,id,minimum,maximum,rounds,busy,match,watch)
         add("join",#l.players<maximum and "JOIN GAME" or "TABLE FULL",#l.players<maximum)
     end
     if l and not host and not busy then
-        add("length","ROUNDS "..rounds,false)
+        add_round_setting("length",false)
     end
     add("exit","EXIT",true)
     return rows
@@ -86,7 +92,7 @@ function L.signature(rows)
     for _,row in ipairs(rows) do
         local t,rt=row.tint or {},row.right_tint or {}
         parts[#parts+1]=table.concat({row.id,row.text,row.right or "",
-            tostring(row.enabled),tostring(t.r),tostring(t.g),tostring(t.b),
+            tostring(row.enabled),tostring(row.right_max),tostring(t.r),tostring(t.g),tostring(t.b),
             tostring(rt.r),tostring(rt.g),tostring(rt.b)},"|")
     end
     return table.concat(parts,"\n")

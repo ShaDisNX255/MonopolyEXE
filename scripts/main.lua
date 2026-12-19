@@ -2,6 +2,7 @@
 local Direction = require("scripts/libs/direction")
 local Visuals = require("scripts/monopoly/visuals")
 local Config = require("scripts/monopoly/config")
+local Rounds = require("scripts/monopoly/rounds")
 local Economy = require("scripts/monopoly/economy")
 local Menu = require("scripts/monopoly/menu")
 local Actions = require("scripts/monopoly/actions")
@@ -450,8 +451,9 @@ local function start_match(l, id, round_limit)
     lobby, game = nil, g
     local order = {}
     for _, p in ipairs(g.order) do order[#order+1] = "P"..p.seat.." ("..Names.display(p)..")" end
-    log("Starting " .. #g.players .. " player match, " .. round_limit ..
-        " rounds; turn order: " .. table.concat(order, ", "))
+    log("Starting " .. #g.players .. " player match, " ..
+        (round_limit==Rounds.unlimited and "unlimited rounds" or (round_limit.." rounds")) ..
+        "; turn order: " .. table.concat(order, ", "))
     for _, p in ipairs(g.players) do
         if game ~= g then break end
         Net.lock_player_input(p.player_id)
@@ -759,7 +761,7 @@ Net:on("actor_interaction", function(event)
                 -- than assuming quiz response indices.
                 local function choose_rounds(index)
                     local rounds = Config.round_options[index]
-                    ask_menu(id, token, "PLAY " .. rounds .. " ROUNDS?", function(accept)
+                    ask_menu(id, token, "PLAY " .. Rounds.length(rounds) .. "?", function(accept)
                         if lobby ~= l or l.host ~= id then finish_menu(id, token); return end
                         if not accept then
                             if index < #Config.round_options then choose_rounds(index + 1)
@@ -775,11 +777,11 @@ Net:on("actor_interaction", function(event)
                 if Config.use_custom_menus then
                     local rows={}
                     for _, rounds in ipairs(Config.round_options) do
-                        rows[#rows+1]={id=rounds,text=rounds .. " ROUNDS"}
+                        rows[#rows+1]={id=rounds,text=Rounds.length(rounds)}
                     end
                     rows[#rows+1]={id="back",text="BACK"}
                     local opened=Menu.open(id,{
-                        title="GAME LENGTH",rows=rows,
+                        title="GAME LENGTH",rows=rows,large=#rows>4,
                         on_cancel=function() finish_menu(id,token) end,
                         on_confirm=function(rounds)
                             if prompts[id] ~= token then return end
@@ -989,7 +991,7 @@ complete_turn=function(g, p)
     if settle_bankruptcy(g) then return end
     g.completed_turns=g.completed_turns+1
     local _,wrapped=Recovery.next_index(g)
-    if wrapped and g.round>=g.round_limit then show_results(g,"ROUND LIMIT REACHED!"); return end
+    if wrapped and Rounds.reached(g) then show_results(g,"ROUND LIMIT REACHED!"); return end
     -- Exactly one relocation at the boundary between completed turns.
     Visuals.shuffle_data(g)
     g.phase, g.elapsed = "landed", 0
@@ -1252,7 +1254,7 @@ open_player_turn=function(g,p,extra,remaining)
     if game ~= g or g.active~=p then return end
     g.phase = "question"
     g.extra_turn=extra
-    log("Round " .. g.round .. "/" .. g.round_limit .. ": P" .. p.seat ..
+    log("Round " .. Rounds.log_progress(g) .. ": P" .. p.seat ..
         " (" .. p.name .. "), space " .. p.position .. ", balance " .. p.money ..
         (extra and " (extra roll)" or ""))
     local function roll()
@@ -1360,7 +1362,7 @@ next_turn=function(g)
     local index,wrapped=Recovery.next_index(g)
     if not index then finish_game(g,"no players remain"); return end
     if wrapped then
-        if g.round>=g.round_limit then show_results(g,"ROUND LIMIT REACHED!"); return end
+        if Rounds.reached(g) then show_results(g,"ROUND LIMIT REACHED!"); return end
         g.round=g.round+1
     end
     g.turn=index
