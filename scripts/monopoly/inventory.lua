@@ -57,14 +57,16 @@ function I.open(ctx,choose)
     end
     if not Menu.open(p.player_id,spec) then ctx.back() end
 end
-function I.replace(g,p,chip,seconds,callback)
-    return Dialog.open(g,p,I.spec(p,"REPLACE CHIP",true,chip),seconds,"back",callback)
+function I.replace(g,p,chip,seconds,callback,viewer)
+    local spec=I.spec(p,"REPLACE CHIP",true,chip)
+    spec.font_owner=viewer or p
+    return Dialog.open(g,viewer or p,spec,seconds,"back",callback)
 end
 
 -- Free rewards reveal the incoming chip before asking for a replacement.
 -- Both answers always display the same reward artwork and description.
 -- No inventory mutation occurs here: the caller commits a valid slot.
-function I.reward_offer(g,p,chip,valid,callback)
+function I.reward_offer(g,p,chip,valid,callback,viewer)
     if not valid() then return end
     local rows={
         {id="found",text="YOU GOT",enabled=false,info=true,tint=INFO},
@@ -74,8 +76,8 @@ function I.reward_offer(g,p,chip,valid,callback)
         {id="yes",text="YES",tint=GREEN},
         {id="no",text="NO",tint=RED},
     }
-    return Dialog.open(g,p,{
-        title="NEW CHIP",large=true,font_owner=p,rows=rows,initial_id="no",
+    return Dialog.open(g,viewer or p,{
+        title="NEW CHIP",large=true,font_owner=viewer or p,rows=rows,initial_id="no",
         profile=function() return chip_profile(chip) end,
     },C.reward_offer_seconds,"no",function(choice)
         if not valid() then return end
@@ -86,7 +88,8 @@ function I.reward_offer(g,p,chip,valid,callback)
             if type(slot)=="number" and B.can_store(p,chip,slot) then
                 callback(slot)
             else callback("back") end
-        end)
+        end,viewer)
     end)
 end
 return I
+

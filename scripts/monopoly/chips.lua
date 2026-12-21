@@ -1,18 +1,35 @@
 -- Pure board-chip rules. Attack preview and execution use the same plan.
 local C=require("scripts/monopoly/config")
 local B={}
-local SIZE=20
-function B.wrap(n) return (n-1)%SIZE+1 end
-local function corner(n) return (n-1)%5==0 end
+local Boards=require("scripts/monopoly/boards")
+function B.wrap(n,board) return Boards.wrap(n,board) end
+local function corner(n,board)
+    for _,space in ipairs(board.corners) do if space==n then return true end end
+    return false
+end
+local function side_start(n,dir,board)
+    local start=board.corners[1]
+    for _,space in ipairs(board.corners) do
+        if space<=n then start=space else break end
+    end
+    if n==start and dir==-1 then
+        for _=1,board.space_count-1 do
+            start=B.wrap(start-1,board)
+            if corner(start,board) then break end
+        end
+    end
+    return start
+end
 local function occupants(g,p,space)
     local hit={}
     for _,q in ipairs(g.players) do
-        if q~=p and not q.bankrupt and q.position==space then hit[#hit+1]=q end
+        if q~=p and not q.bankrupt and not q.disqualified and q.position==space then hit[#hit+1]=q end
     end
     return hit
 end
 function B.plan(g,p,chip,dir)
     local info=assert(C.chips[chip])
+    local board=Boards.match(g)
     local path,hit,hit_tiles={},{},{}
     local function visit(space)
         path[#path+1]=space
@@ -23,38 +40,37 @@ function B.plan(g,p,chip,dir)
         end
         return #targets>0
     end
-    if info.range=="bomb" then visit(B.wrap(p.position+3))
+    if info.range=="bomb" then visit(B.wrap(p.position+3,board))
     elseif info.range=="sword" or info.range=="longsword" then
-        for n=1,info.range=="sword" and 1 or 2 do visit(B.wrap(p.position+n*dir)) end
+        for n=1,info.range=="sword" and 1 or 2 do visit(B.wrap(p.position+n*dir,board)) end
     elseif info.range=="line" then
         -- Other pieces sharing the shooter's square are the closest targets.
         if #occupants(g,p,p.position)>0 then visit(p.position)
         else
-            for n=1,5 do
-                local space=B.wrap(p.position+n*dir)
-                if visit(space) or corner(space) then break end
+            for n=1,board.space_count-1 do
+                local space=B.wrap(p.position+n*dir,board)
+                if visit(space) or corner(space,board) then break end
             end
         end
     elseif info.range=="row" then
         -- At a corner, direction selects one of its two sides.
         -- At an interior tile either direction identifies the same entire side.
-        local start=p.position
-        if corner(start) then
-            if dir==-1 then start=B.wrap(start-5) end
-        else start=start-(start-1)%5 end
-        for n=0,5 do
-            local space=B.wrap(start+n)
+        local start=side_start(p.position,dir,board)
+        for n=0,board.space_count-1 do
+            local space=B.wrap(start+n,board)
             if space~=p.position or #occupants(g,p,space)>0 then visit(space) end
+            if n>0 and corner(space,board) then break end
         end
     end
     return {path=path,targets=hit,hit_tiles=hit_tiles}
 end
 function B.aims(p,chip)
     local range=C.chips[chip].range
-    if range=="bomb" or (range=="row" and not corner(p.position)) then return {1} end
+    if range=="bomb" or (range=="row" and not corner(p.position,Boards.player(p))) then return {1} end
     return {1,-1}
 end
 function B.begin(p)
+    p.full_synchro=false
     p.chips,p.shield={},nil
     p.invis_remaining=0
     p.chip_used=false
@@ -144,9 +160,11 @@ function B.hit(a,b,info,dir)
         result.block="BARRIER"
         amount=math.max(0,amount-C.barrier_reduction)
     else result.push=(info.push or 0)*(dir==-1 and -1 or 1) end
+    result.damage=amount
     result.lost=B.damage(b,amount)
     if b.bankrupt then result.push=0 end
     if info.slow and not b.bankrupt then b.roll_modifier="bugfrag"; result.slow=true end
     return result
 end
 return B
+

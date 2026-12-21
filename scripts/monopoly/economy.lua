@@ -43,11 +43,18 @@ end
 function E.upgrade_cost(space,g)
     return math.ceil(properties(g)[space].price * C.development.cost_fraction / 50) * 50
 end
+function E.develop_reason(g,p,space)
+    local info=properties(g)[space]
+    if not info then return "NOT A PROPERTY" end
+    if p.bankrupt then return "PLAYER IS BANKRUPT" end
+    if g.owners[space]~=p then return "YOU DO NOT OWN IT" end
+    if not E.has_set(g,p,info.group) then return "NEED FULL COLOR SET" end
+    if (g.levels[space] or 0)>=2 then return "MAXIMUM LEVEL" end
+    local cost=E.upgrade_cost(space,g)
+    if p.money<cost then return "NEED "..cost.."Z TO DEVELOP" end
+end
 function E.can_develop(g,p,space)
-    local info = properties(g)[space]
-    return info and not p.bankrupt and g.owners[space]==p and
-        E.has_set(g,p,info.group) and (g.levels[space] or 0)<2 and
-        p.money>=E.upgrade_cost(space,g)
+    return E.develop_reason(g,p,space)==nil
 end
 function E.develop(g,p,space)
     if not E.can_develop(g,p,space) then return false end
