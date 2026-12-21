@@ -2,58 +2,56 @@
 local C = require("scripts/monopoly/config")
 local Rounds = require("scripts/monopoly/rounds")
 local E = {}
-local groups = {}
-for space, info in pairs(C.properties) do
-    assert(info.price > 0 and info.price % 50 == 0 and info.rent > 0 and info.rent % 50 == 0)
-    groups[info.group] = groups[info.group] or {}
-    table.insert(groups[info.group], space)
-end
-for _, members in pairs(groups) do assert(#members == 2) end
+local Boards=require("scripts/monopoly/boards")
+local function properties(g) return Boards.match(g).properties end
 
 function E.begin(g)
     g.owners, g.round, g.completed_turns = {}, 1, 0
     g.levels = {}
     for _, p in ipairs(g.players) do
-        p.money, p.bankrupt = C.starting_money, false
+        p.board=Boards.match(g)
+        p.money, p.bankrupt = p.board.starting_money, false
         p.roll_modifier=nil
     end
 end
 function E.pass_start(p)
-    p.money = p.money + C.start_reward
-    return C.start_reward
+    local reward=Boards.player(p).start_reward
+    p.money=p.money+reward
+    return reward
 end
 function E.has_set(g,p,group)
-    for _, space in ipairs(groups[group]) do
+    if not Boards.match(g).groups[group] then return false end
+    for _, space in ipairs(Boards.match(g).groups[group] or {}) do
         if g.owners[space] ~= p then return false end
     end
     return true
 end
 function E.buy(g,p,space)
-    local info = C.properties[space]
+    local info = properties(g)[space]
     if not info or g.owners[space] or p.bankrupt or p.money < info.price then return false end
     p.money = p.money - info.price
     g.owners[space] = p
     return true, E.has_set(g,p,info.group)
 end
 function E.rent(g,space)
-    local info, owner = C.properties[space], g.owners[space]
+    local info, owner = properties(g)[space], g.owners[space]
     if not info or not owner then return 0 end
     local level = g.levels[space] or 0
     return info.rent * (C.development.rent_multiplier[level] or
         (E.has_set(g,owner,info.group) and 2 or 1))
 end
-function E.upgrade_cost(space)
-    return math.ceil(C.properties[space].price * C.development.cost_fraction / 50) * 50
+function E.upgrade_cost(space,g)
+    return math.ceil(properties(g)[space].price * C.development.cost_fraction / 50) * 50
 end
 function E.can_develop(g,p,space)
-    local info = C.properties[space]
+    local info = properties(g)[space]
     return info and not p.bankrupt and g.owners[space]==p and
         E.has_set(g,p,info.group) and (g.levels[space] or 0)<2 and
-        p.money>=E.upgrade_cost(space)
+        p.money>=E.upgrade_cost(space,g)
 end
 function E.develop(g,p,space)
     if not E.can_develop(g,p,space) then return false end
-    p.money=p.money-E.upgrade_cost(space)
+    p.money=p.money-E.upgrade_cost(space,g)
     g.levels[space]=(g.levels[space] or 0)+1
     return true
 end
@@ -69,8 +67,8 @@ function E.valid_trade(g,a,b,t)
     local give,want,money=t.give,t.want,t.money
     if type(money)~="number" or money~=money or math.abs(money)==math.huge or money%50~=0 then return false end
     if not give and not want then return false end
-    if give and (not C.properties[give] or g.owners[give]~=a) then return false end
-    if want and (not C.properties[want] or g.owners[want]~=b) then return false end
+    if give and (not properties(g)[give] or g.owners[give]~=a) then return false end
+    if want and (not properties(g)[want] or g.owners[want]~=b) then return false end
     if give and not want and money>=0 then return false end
     if want and not give and money<=0 then return false end
     return a.money>=math.max(0,money) and b.money>=math.max(0,-money)
@@ -97,8 +95,8 @@ function E.net_worth(g,p)
     local worth = p.money
     for space, owner in pairs(g.owners) do
         if owner == p then
-            worth = worth + C.properties[space].price +
-                (g.levels[space] or 0)*E.upgrade_cost(space)
+            worth = worth + properties(g)[space].price +
+                (g.levels[space] or 0)*E.upgrade_cost(space,g)
         end
     end
     return worth

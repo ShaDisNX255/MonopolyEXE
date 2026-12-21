@@ -2,8 +2,7 @@
 local Font=require("scripts/monopoly/font")
 local H={}
 local Audience=require("scripts/monopoly/audience")
-local COLORS={{r=255,g=91,b=91,color_mode=2},{r=118,g=238,b=86,color_mode=2},
-    {r=97,g=167,b=255,color_mode=2},{r=255,g=116,b=191,color_mode=2}}
+local Boards=require("scripts/monopoly/boards")
 local MINT={r=158,g=246,b=177,color_mode=2}
 local RED={r=255,g=115,b=105,color_mode=2}
 local GOLD={r=255,g=213,b=96,color_mode=2}
@@ -30,7 +29,7 @@ local function erase(viewer,seat,disconnected)
     viewer.opponent_hud[seat]=nil
 end
 function H.clear(viewer,disconnected)
-    for seat=1,4 do erase(viewer,seat,disconnected) end
+    for seat in pairs(viewer.opponent_hud or {}) do erase(viewer,seat,disconnected) end
     viewer.opponent_hud=nil
 end
 -- The client can retain sprite ID bindings even after deallocation.
@@ -53,8 +52,8 @@ local function preview_spec(q)
     end
     return "ow_"..key(q.texture).."__"..key(q.animation),q.texture,q.animation,"IDLE_DL"
 end
-local function draw_preview(viewer,rec,y,now)
-    if rec.drawn_y==y then return end
+local function draw_preview(viewer,rec,y,scale,now)
+    if rec.drawn_y==y and rec.drawn_scale==scale then return end
     if rec.retry_at and now<rec.retry_at then return end
     if not rec.allocated then
         local ready=true
@@ -68,8 +67,8 @@ local function draw_preview(viewer,rec,y,now)
         end
     end
     if rec.allocated and safe(Net.player_draw_sprite,viewer.player_id,rec.id,
-        {id=rec.id.."_obj",x=22,y=y,z=11,sx=.85,sy=.85,anim_state=rec.state}) then
-        rec.drawn_y=y
+        {id=rec.id.."_obj",x=22,y=y,z=11,sx=scale,sy=scale,anim_state=rec.state}) then
+        rec.drawn_y,rec.drawn_scale=y,scale
         rec.retry_at=nil
     else rec.retry_at=now+1 end
 end
@@ -84,10 +83,16 @@ function H.refresh(g)
             end
             table.sort(targets,function(a,b) return a.seat<b.seat end)
             local used={}
+            local compact=#g.players>4
+            local spacing=compact and 29 or 36
+            local preview_scale=compact and .70 or .85
+            local seat_scale=compact and 1.05 or 1.25
+            local cash_scale=compact and 1.15 or 1.35
+            local delta_scale=compact and .85 or 1
             for i,q in ipairs(targets) do
                 local seat=q.seat
                 used[seat]=true
-                local y=303-(#targets-i)*36
+                local y=303-(#targets-i)*spacing
                 local key,texture,anim,state=preview_spec(q)
                 local rec=viewer.opponent_hud[seat]
                 if rec and rec.preview_key~=key then
@@ -99,12 +104,12 @@ function H.refresh(g)
                         preview_key=key,texture=texture,anim=anim,state=state}
                     viewer.opponent_hud[seat]=rec
                 end
-                if key then draw_preview(viewer,rec,y,now) end
-                local moved=rec.y~=y
+                if key then draw_preview(viewer,rec,y,preview_scale,now) end
+                local moved=rec.y~=y or rec.compact~=compact
                 if moved then
-                    rec.y=y
-                     Font.draw(viewer,"opp_seat_"..seat,"P"..seat,44,y-17,1.25,
-                        {tint=COLORS[seat],shadow=true})
+                    rec.y,rec.compact=y,compact
+                    Font.draw(viewer,"opp_seat_"..seat,"P"..seat,44,y-17,seat_scale,
+                        {tint=Boards.match(g).colors[seat].tint,shadow=true})
                 end
                 local changed=rec.money~=q.money
                 if changed and rec.money~=nil then
@@ -112,7 +117,7 @@ function H.refresh(g)
                     rec.delta_until=now+DELTA_SECONDS
                 end
                 if changed or moved then
-                    Font.draw(viewer,"opp_cash_"..seat,q.money.."Z",68,y-18,1.35,
+                    Font.draw(viewer,"opp_cash_"..seat,q.money.."Z",68,y-18,cash_scale,
                         {style="GRADIENT_GREEN",tint=MINT,shadow=true})
                     rec.money=q.money
                 end
@@ -121,7 +126,7 @@ function H.refresh(g)
                     Font.erase(viewer,"opp_delta_"..seat,false)
                 elseif rec.delta and (changed or moved) then
                     local value=(rec.delta>0 and "+" or "-")..math.abs(rec.delta).."Z"
-                    Font.draw(viewer,"opp_delta_"..seat,value,75,y-4,1,
+                    Font.draw(viewer,"opp_delta_"..seat,value,75,y-4,delta_scale,
                         {tint=rec.delta>0 and MINT or RED,shadow=true})
                 end
                 -- Gold marker alongside the active preview, leaving its
@@ -135,7 +140,7 @@ function H.refresh(g)
                     else Font.erase(viewer,"opp_turn_"..seat,false) end
                 end
             end
-            for seat=1,4 do if not used[seat] then erase(viewer,seat,false) end end
+            for seat in pairs(viewer.opponent_hud) do if not used[seat] then erase(viewer,seat,false) end end
         end
     end
 end

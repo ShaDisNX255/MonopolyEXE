@@ -4,7 +4,7 @@ local A={}
 -- overlays could cover their menu), but still need match-end cleanup.
 function A.all(g)
     local list={}
-    for _,p in ipairs(g.players) do list[#list+1]=p end
+    for _,p in ipairs(g.players) do if not p.simulated then list[#list+1]=p end end
     for _,p in ipairs(g.spectators or {}) do
         if not p.spectator_offer then list[#list+1]=p end
     end

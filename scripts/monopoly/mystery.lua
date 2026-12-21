@@ -1,15 +1,16 @@
 -- Mystery Data rules, independent of the server API.
 local C=require("scripts/monopoly/config")
 local M={}
+local Boards=require("scripts/monopoly/boards")
 local rng=math.random
 function M.color(g,space)
-    local id=C.mystery_spaces[space]
+    local id=Boards.match(g).mystery_spaces[space]
     if not id then return nil end
     return g.blue_id==id and "blue" or "green"
 end
-function M.next_blue(previous,random)
+function M.next_blue(previous,random,board)
     local ids={}
-    for _,id in pairs(C.mystery_spaces) do
+    for _,id in pairs((board or Boards.classic).mystery_spaces) do
         if id~=previous then ids[#ids+1]=id end
     end
     table.sort(ids)

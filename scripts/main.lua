@@ -1,3 +1,9 @@
+-- Table 2 lab is opt-in and deliberately bypasses the public lobby.
+local LabConfig=require("scripts/monopoly/table2_test_config")
+if LabConfig.enabled then
+    require("scripts/monopoly/table2_test").install(LabConfig)
+    return
+end
 -- MonopolyEXE public beta: reconnect recovery and rules guide.
 local Direction = require("scripts/libs/direction")
 local Visuals = require("scripts/monopoly/visuals")
@@ -23,26 +29,18 @@ local Inventory = require("scripts/monopoly/inventory")
 local Audience = require("scripts/monopoly/audience")
 local Enums = require("scripts/libs/enums")
 
-local LOBBY, BOARD = "default", "Table1"
-local MIN_PLAYERS, MAX_PLAYERS = Config.min_players, Config.max_players
-local SPACE_COUNT = 20
+local Boards=require("scripts/monopoly/boards")
+local board=Boards.classic
+local LOBBY, BOARD = "default", board.area
+local MIN_PLAYERS, MAX_PLAYERS = board.min_players, board.max_players
+local SPACE_COUNT = board.space_count
 local STEP_SECONDS, ARRIVAL_SECONDS = 0.40, 0.50
 local TRANSFER_TIMEOUT = 60
 local MUG = "resources/ow/prog/prog_mug.png"
 local MUG_ANIM = "resources/ow/prog/prog_mug.animation"
 local MYSTERY_SFX = "/server/assets/sfx/item_get.ogg"
-local HOLDING_IDS = {38, 39, 41, 42}
-local OFFSETS = {{-.18,-.18}, {.18,-.18}, {-.18,.18}, {.18,.18}}
-local spaces, holding = {}, {}
-for i = 1, SPACE_COUNT do
-    local point = assert(Net.get_object_by_name(BOARD, tostring(i)),
-        "Missing Table1 walk point " .. i)
-    spaces[i] = {x=point.x, y=point.y, z=point.z}
-end
-for seat, id in ipairs(HOLDING_IDS) do
-    holding[seat] = assert(Net.get_object_by_id(BOARD, id),
-        "Missing Player_" .. seat .. " holding point")
-end
+local Pieces=require("scripts/monopoly/pieces")
+local spaces, holding = Boards.load(board)
 local spawn = assert(Net.get_object_by_name(LOBBY, "Bot Spawn"), "Missing lobby Bot Spawn")
 local host_id = Net.create_bot({
     name="", area_id=LOBBY, solid=true,
@@ -149,16 +147,7 @@ end
 -- Predict occupancy with p on index, even before its logical move completes.
 -- Retain the proven seat offsets only when a tile is shared.
 local function piece_point(g, p, index)
-    local point = spaces[index]
-    local shared = false
-    for _, other in ipairs(g.players) do
-        if other ~= p and other.position == index then
-            shared = true
-            break
-        end
-    end
-    local offset = shared and OFFSETS[p.seat] or {0,0}
-    return {x=point.x+offset[1], y=point.y+offset[2], z=point.z}
+    return Pieces.point(g,spaces,p,index)
 end
 
 -- Only adjust stationary pieces on the affected tiles, after the step lands.
@@ -401,7 +390,7 @@ local function start_match(l, id, round_limit)
             end
         elseif p.player_id~=id and Net.is_player_busy(p.player_id) then return false end
     end
-    local g = {players=l.players, order={}, phase="transferring", elapsed=0, turn=0,
+    local g = {board=board,players=l.players, order={}, phase="transferring", elapsed=0, turn=0,
         round_limit=round_limit}
     -- Require distinct stable identities so a reconnect cannot claim a
     -- different seat. Secrets remain in memory and are never displayed/logged.

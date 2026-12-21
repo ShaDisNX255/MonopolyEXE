@@ -7,20 +7,9 @@ local Chips=require("scripts/monopoly/chips")
 local Names=require("scripts/monopoly/names")
 local Audience=require("scripts/monopoly/audience")
 local Rounds=require("scripts/monopoly/rounds")
-local BOARD = "Table1"
-local Direction = require("scripts/libs/direction")
-local DEV_IDS = {[2]=43,[3]=44,[5]=45,[7]=46,[9]=48,[10]=49,
-    [13]=50,[14]=51,[17]=52,[18]=53,[19]=54,[20]=55}
-local DEV_ASSETS = {"prog","normal-navi-bn4_green"}
--- Pair each ownership tile GID with a bright matching HUD tint.
--- This is the permanent seat palette, not the property group palette.
-local COLORS = {
-    {gid=1, tint={r=255,g=91,b=91,color_mode=2}},   -- P1 red
-    {gid=4, tint={r=118,g=238,b=86,color_mode=2}},  -- P2 green
-    {gid=8, tint={r=97,g=167,b=255,color_mode=2}},  -- P3 blue
-    {gid=10,tint={r=255,g=116,b=191,color_mode=2}}, -- P4 pink
-}
-local MD_IDS = {34, 35, 36, 37}
+local Boards=require("scripts/monopoly/boards")
+local Direction=require("scripts/libs/direction")
+local DEV_ASSETS={"prog","normal-navi-bn4_green"}
 local GREEN, BLUE = 28, 20
 
 local function attempt(label, fn)
@@ -52,7 +41,7 @@ function V.show_spectator_result(p,headline)
         {z=270,tint=GOLD,shadow=true})
 end
 function V.update_money(p)
-    Font.draw(p,"seat","P" .. p.seat,8,42,2,{tint=COLORS[p.seat].tint,shadow=true})
+    Font.draw(p,"seat","P" .. p.seat,8,42,2,{tint=Boards.player(p).colors[p.seat].tint,shadow=true})
     Font.draw(p,"money",p.money .. "Z",50,40,2,
         {style="GRADIENT_GREEN",tint=MINT,shadow=true})
 end
@@ -153,7 +142,7 @@ function V.release(g,space)
     if entry then
         attempt("Release property",function()
             local t=entry.tile
-            Net.set_tile(BOARD,entry.x,entry.y,entry.z,t.gid,
+            Net.set_tile(Boards.match(g).area,entry.x,entry.y,entry.z,t.gid,
                 t.flipped_horizontally,t.flipped_vertically,t.rotated)
         end)
     end
@@ -169,15 +158,16 @@ function V.show_results(g)
 end
 
 function V.shuffle_data(g)
-    local blue = Mystery.next_blue(g.blue_id)
+    local board=Boards.match(g)
+    local blue=Mystery.next_blue(g.blue_id,nil,board)
     if attempt("Mystery Data recolor", function()
-        for _, id in ipairs(MD_IDS) do
-            local object = assert(Net.get_object_by_id(BOARD, id), "Missing Mystery Data " .. id)
+        for _, id in pairs(board.mystery_spaces) do
+            local object = assert(Net.get_object_by_id(Boards.match(g).area, id), "Missing Mystery Data " .. id)
             if not g.original_objects[id] then g.original_objects[id] = object.data end
             local data = {}
             for k, v in pairs(object.data) do data[k] = v end
             data.gid = id == blue and BLUE or GREEN
-            Net.set_object_data(BOARD, id, data)
+            Net.set_object_data(Boards.match(g).area, id, data)
         end
     end) then
         g.blue_id = blue
@@ -189,9 +179,9 @@ function V.begin(g)
     g.original_tiles = {}
     g.original_objects = {}
     V.shuffle_data(g)
-    for _, p in ipairs(g.players) do
-        Font.allocate(p)
-        V.update_money(p)
+    for _,p in ipairs(Audience.all(g)) do
+        if p.seat then Font.allocate(p); V.update_money(p)
+        else V.show_spectator(p) end
     end
     V.refresh_opponents(g)
 end
@@ -201,11 +191,11 @@ function V.claim(g, p, point, space)
     attempt("Property recolor", function()
         local x, y, z = math.floor(point.x), math.floor(point.y), math.floor(point.z)
         if not g.original_tiles[space] then
-            local tile = assert(Net.get_tile(BOARD, x, y, z), "Missing floor tile")
+            local tile = assert(Net.get_tile(Boards.match(g).area, x, y, z), "Missing floor tile")
             g.original_tiles[space] = {x=x, y=y, z=z, tile=tile}
         end
-        local gid = COLORS[p.seat].gid
-        Net.set_tile(BOARD, x, y, z, gid)
+        local gid = Boards.match(g).colors[p.seat].gid
+        Net.set_tile(Boards.match(g).area, x, y, z, gid)
         print("[MonopolyEXE] P" .. p.seat .. " property " .. space .. " -> GID " .. gid)
     end)
 end
@@ -214,12 +204,12 @@ end
 function V.develop(g,space,point,level)
     g.dev_bots=g.dev_bots or {}
     local asset=DEV_ASSETS[level]
-    local marker=Net.get_object_by_id(BOARD,DEV_IDS[space])
+    local marker=Net.get_object_by_id(Boards.match(g).area,Boards.match(g).dev_ids[space])
     if not marker or not asset then return false end
     local old=g.dev_bots[space]
     local id
     if not attempt("Development spawn",function()
-        id=assert(Net.create_bot({name="",area_id=BOARD,warp_in=false,solid=false,
+        id=assert(Net.create_bot({name="",area_id=Boards.match(g).area,warp_in=false,solid=false,
             texture_path="/server/assets/"..asset..".png",
             animation_path="/server/assets/"..asset..".animation",
             x=marker.x,y=marker.y,z=marker.z,
@@ -234,6 +224,25 @@ function V.development_mug(g,space)
     if level>0 then return "/server/assets/"..DEV_ASSETS[level].."_mug.png",
         "/server/assets/mug.animation" end
 end
+function V.conveyor_color(g,space,color)
+    local event=Boards.match(g).conveyors and Boards.match(g).conveyors[space]
+    if not event or not event.gids[color] then return false end
+    g.event_tiles=g.event_tiles or {}
+    return attempt("Conveyor color",function()
+        if not g.event_tiles[space] then
+            local tile=assert(Net.get_tile(Boards.match(g).area,event.x,event.y,event.z))
+            g.event_tiles[space]={x=event.x,y=event.y,z=event.z,tile=tile}
+        end
+        Net.set_tile(Boards.match(g).area,event.x,event.y,event.z,event.gids[color])
+        g.conveyor_colors=g.conveyor_colors or {}
+        g.conveyor_colors[space]=color
+    end)
+end
+function V.show_synchro(p)
+    if p.full_synchro then
+        Font.draw(p,"synchro","FULL SYNCHRO",8,124,1,{tint=GOLD,shadow=true})
+    else Font.erase(p,"synchro",false) end
+end
 function V.restore_board(g)
     for _,id in pairs(g.dev_bots or {}) do
         if Net.is_bot(id) then Net.remove_bot(id,false) end
@@ -242,13 +251,21 @@ function V.restore_board(g)
     for _, entry in pairs(g.original_tiles or {}) do
         attempt("Restore tile", function()
             local t = entry.tile
-            Net.set_tile(BOARD, entry.x, entry.y, entry.z, t.gid,
+            Net.set_tile(Boards.match(g).area, entry.x, entry.y, entry.z, t.gid,
                 t.flipped_horizontally, t.flipped_vertically, t.rotated)
         end)
     end
+    for _,entry in pairs(g.event_tiles or {}) do
+        attempt("Restore event tile",function()
+            local t=entry.tile
+            Net.set_tile(Boards.match(g).area,entry.x,entry.y,entry.z,t.gid,
+                t.flipped_horizontally,t.flipped_vertically,t.rotated)
+        end)
+    end
+    g.event_tiles,g.conveyor_colors={},{}
     for id, data in pairs(g.original_objects or {}) do
         attempt("Restore Mystery Data", function()
-            Net.set_object_data(BOARD, id, data)
+            Net.set_object_data(Boards.match(g).area, id, data)
         end)
     end
     g.original_tiles, g.original_objects = {}, {}
