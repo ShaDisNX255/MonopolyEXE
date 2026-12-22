@@ -175,7 +175,7 @@ g,p,q=match(B.expanded);p.position=16
 local damage=set(Shops.visit_stock(g,p,16,rng_max))
 local utility=set(Shops.visit_stock(g,p,24,rng_max))
 assert(damage.Cannon and damage.WideSword and not damage.QuickGauge and not damage.Barrier)
-assert(utility.QuickGauge and utility.Barrier and not utility.Cannon)
+assert(utility.QuickGauge and utility.Barrier and utility.Cannon and utility.MiniBomb)
 local rare=set(Shops.visit_stock(g,p,16,rng_min));assert(rare.HiCannon)
 p.money=500
 damage=set(Shops.visit_stock(g,p,16,rng_max));utility=set(Shops.visit_stock(g,p,24,rng_max))

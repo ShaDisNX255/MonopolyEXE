@@ -5,11 +5,12 @@ local P=require("scripts/monopoly/attack_preview")
 local C=require("scripts/monopoly/config")
 local Menu=require("scripts/monopoly/menu")
 local Inventory=require("scripts/monopoly/inventory")
+local Rules=require("scripts/monopoly/table2_rules")
 local M={}
 local function aim(ctx,chip)
     local g,p=ctx.g,ctx.p
     if not ctx.valid() or not B.can_use(p,chip) then return end
-    local info=C.chips[chip]
+    local info=B.info(p,chip)
     local function reset()
         P.clear(g)
         if ctx.valid() then Net.track_with_player_camera(p.player_id,p.bot_id) end
@@ -26,10 +27,17 @@ local function aim(ctx,chip)
     if info.utility=="reroll" then notice("FULLCUST IS USED AFTER YOUR DICE ROLL."); return end
     if info.utility=="steal" then notice("AREASTEAL IS USED WHEN LANDING ON AN OPPONENT'S PROPERTY."); return end
     local rows={}
-    if info.range then
+    local function plan_for(dir)
+        if info.utility=="catch" then return {path={dir.position},targets={dir},hit_tiles={[dir.position]=true}} end
+        return B.plan(g,p,chip,dir)
+    end
+    if info.utility=="catch" then
+        for _,q in ipairs(Rules.catcher_targets(g,p)) do rows[#rows+1]={id=q,text="P"..q.seat.." "..#B.inventory(q).." CHIPS"} end
+        if #rows==0 then notice("NO CLOSEST OPPONENT HAS A CHIP.");return end
+    elseif info.range then
         for _,dir in ipairs(B.aims(p,chip)) do
             local plan=B.plan(g,p,chip,dir)
-            local label=info.range=="bomb" and "3 AHEAD" or
+            local label=info.range=="wide" and "BOTH SIDES" or info.range=="nearest" and "CLOSEST FOES" or info.range=="dash" and ("DASH "..#plan.path.." SPACES") or info.range=="bomb" and "3 AHEAD" or
                 (info.range=="row" and #B.aims(p,chip)==1 and "WHOLE ROW" or
                 (dir==1 and "FORWARD" or "BACKWARD"))
             rows[#rows+1]={id=dir,text=label.." "..#plan.targets.." TARGETS",
@@ -41,23 +49,12 @@ local function aim(ctx,chip)
         if not ctx.valid() then return end
         if row.id=="back" then reset(); return end
         if not info.range then return end
-        local plan=B.plan(g,p,chip,row.id)
-        P.show(g,p,ctx.spaces,plan)
-        -- Include all marked tiles when choosing the camera midpoint.
-        local origin=ctx.spaces[p.position]
-        local minx,maxx,miny,maxy=origin.x,origin.x,origin.y,origin.y
-        for _,space in ipairs(plan.path) do
-            local point=ctx.spaces[space]
-            minx,maxx=math.min(minx,point.x),math.max(maxx,point.x)
-            miny,maxy=math.min(miny,point.y),math.max(maxy,point.y)
-        end
-        Net.track_with_player_camera(p.player_id)
-        Net.move_player_camera(p.player_id,(minx+maxx)/2,(miny+maxy)/2,origin.z,0)
+        P.focus(g,p,ctx.spaces,plan_for(row.id))
     end
     local function confirm(dir)
         if not ctx.valid() then return end
         if dir=="back" then back(); return end
-        local plan=info.range and B.plan(g,p,chip,dir)
+        local plan=info.range and plan_for(dir)
         local question="USE "..chip:upper().."?"
         if plan and #plan.targets==0 then question="NO TARGETS! USE "..chip:upper().." ANYWAY?"
         elseif info.shield and p.shield then question="REPLACE CURRENT DEFENSE WITH "..chip:upper().."?" end
@@ -88,3 +85,4 @@ function M.open(ctx)
     browse()
 end
 return M
+

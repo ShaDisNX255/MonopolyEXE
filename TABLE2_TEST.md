@@ -1,11 +1,37 @@
-# Table 2 — Phase 3 chips and mechanics lab
+# Table 2 — Phase 4 multiplayer integration and mechanics lab
 
-This is a **private development-only mode**, not a second playable board yet.
-The default lobby and Table 1 remain active when the flag is disabled.
+The normal lobby now supports Table 1 and Table 2 (one running match at a
+time). The separate **private development-only lab** is still available.
 The edited `areas/table2.tmx` is unchanged. The lab has one actual client
 controlling up to six simulated seats, not a six-client match.
 
-## Start
+## Phase 4 multiplayer test
+
+Leave `scripts/monopoly/table2_test_config.lua` set to
+`{enabled=false, initial_players=6}` and launch the normal server.
+Host a lobby at the Mr. Prog, choose BOARD to switch to TABLE 2, and
+choose the round limit. Table 1 permits up to four players; Table 2
+permits up to six. Changing the board clears guest readiness, and you
+cannot switch to Table 1 while five or six players occupy the lobby.
+
+- Test two clients, then five/six clients. Confirm unique virus selection,
+  readable HUD, property colors, 2500Z starting balance and 350Z Jack-In wage.
+- Verify normal/full-inventory chip rewards, conveyors, warp destinations,
+  Synchro and collision attacks through ordinary rolls.
+- Inspect both directions in USE CHIP. The highlights must agree with the
+  attacked spaces, remain private, and disappear on cancel or use.
+- Inspect properties in development, trade selection and the recipient's
+  GET/GIVE rows. Highlighted tiles follow the cursor.
+- Verify FullCust rolls both dice independently: the second result and sum
+  appear only after the second die settles.
+- Test Higsby's and Astro Land. Cannon and MiniBomb are now available at
+  Astro Land in addition to its utility stock and AirShot.
+- Join in progress as a spectator; disconnect/reconnect during a preview,
+  movement or chip effect; test bankruptcy, forfeit and end-of-match cleanup.
+- After Table 2 ends, start Table 1 and confirm the old economy, chip
+  catalog, FullCust reroll, four-seat limit and original map still apply.
+
+## Start the optional private lab
 
 On the `table2-map` branch, change
 `scripts/monopoly/table2_test_config.lua` to:
@@ -121,7 +147,7 @@ still apply QuickGauge or the chosen two FullCust dice.
 
 Higsby's (16) specializes in damage chips and retains occasional higher-tier
 featured/discounted offers. Astro Land (24) specializes in tactical and
-movement chips. AirShot appears in both. Rank-based catch-up stock is retained;
+movement chips. AirShot, Cannon and MiniBomb appear in both. Rank-based catch-up stock is retained;
 the leaders see basic stock, mid-ranked players see mid-tier, and last place
 sees rare stock. Blue Mystery Data and grass can yield higher-tier new chips;
 Jack-In rewards remain basic only, and green Mystery Data stays basic.
@@ -148,8 +174,9 @@ No existing Mystery Data cash/drop-kind probabilities were changed.
 
 The lab retains the provisional 2,500Z starting balance. Normal landing
 purchases, rent, Mystery Data, grass rewards, shops and AreaSteal are testable.
-Real multi-client matches, turn rotation, bankruptcy elimination, trading and
-lobby board selection remain for the next phase. Table 1 still uses its old
+These mechanics now also run through the normal live match controller,
+with turn rotation, bankruptcy elimination, trading and lobby board selection.
+Table 1 still uses its old
 chip catalog, shop stock, drop tables and FullCust reroll.
 
 For local regression checks (Lua 5.4), run from the repository root:
@@ -157,6 +184,8 @@ For local regression checks (Lua 5.4), run from the repository root:
 ```sh
 lua tests/table2_rules.lua
 lua tests/table2_lab_mock.lua
+lua tests/table2_match_mock.lua
 ```
 
-Set `enabled=false` and restart to return to ordinary Table 1.
+Set `enabled=false` and restart to return to the normal board-selection lobby.
+The Lua mock tests do not verify real client rendering or transport latency.

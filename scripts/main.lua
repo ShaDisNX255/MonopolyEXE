@@ -30,17 +30,21 @@ local Audience = require("scripts/monopoly/audience")
 local Enums = require("scripts/libs/enums")
 
 local Boards=require("scripts/monopoly/boards")
+local Expanded=require("scripts/monopoly/table2_rules")
+local Synchro=require("scripts/monopoly/synchro_visual")
 local board=Boards.classic
 local LOBBY, BOARD = "default", board.area
 local MIN_PLAYERS, MAX_PLAYERS = board.min_players, board.max_players
-local SPACE_COUNT = board.space_count
 local STEP_SECONDS, ARRIVAL_SECONDS = 0.40, 0.50
 local TRANSFER_TIMEOUT = 60
 local MUG = "resources/ow/prog/prog_mug.png"
 local MUG_ANIM = "resources/ow/prog/prog_mug.animation"
 local MYSTERY_SFX = "/server/assets/sfx/item_get.ogg"
 local Pieces=require("scripts/monopoly/pieces")
-local spaces, holding = Boards.load(board)
+-- One match at a time: the active layout remains bound until cleanup.
+local classic_spaces,classic_holding=Boards.load(board)
+local spaces,holding=classic_spaces,classic_holding
+local expanded_spaces,expanded_holding=Boards.load(Boards.expanded)
 local spawn = assert(Net.get_object_by_name(LOBBY, "Bot Spawn"), "Missing lobby Bot Spawn")
 local host_id = Net.create_bot({
     name="", area_id=LOBBY, solid=true,
@@ -73,7 +77,7 @@ if rule_spawn then
 end
 local lobby, game
 local pause_match,try_resume,forfeit_player,tick_recovery,release_player,settle_bankruptcy
-local open_player_turn,next_turn,show_results,complete_turn,resolve_landing
+local open_player_turn,next_turn,show_results,complete_turn,resolve_landing,execute_chip
 local prompts = {}
 local reconnect_candidates={}
 local return_pending = {} -- Keep late transfer recovery independent of game lifetime.
@@ -94,7 +98,7 @@ local function ready_count(l)
     return n
 end
 local function status(l)
-    return "TABLE 1: " .. #l.players .. "/" .. MAX_PLAYERS ..
+    return Boards.match(l).label .. ": " .. #l.players .. "/" .. Boards.match(l).max_players ..
         " PLAYERS, " .. ready_count(l) .. "/" .. #l.players .. " READY."
 end
 local function register(l, id, ready)
@@ -161,17 +165,19 @@ local function reflow_tile(g, index, moving)
                 math.abs(current.y-target.y) > 0.001 or
                 math.abs(current.z-target.z) > 0.001 then
                 Net.move_bot(p.bot_id, target.x, target.y, target.z)
+                Synchro.move(p,target)
             end
         end
     end
 end
 
 local function remove_piece(p)
+    Synchro.clear(p)
     if not p.bot_id then return end
     local id = p.bot_id
     if Net.is_bot(id) then Net.remove_bot(id, false) end
     log("Piece " .. tostring(id) .. " still exists: " ..
-        tostring(Net.is_bot(id)) .. "; Table1 bots remaining: " .. #Net.list_bots(BOARD))
+        tostring(Net.is_bot(id)) .. "; board bots remaining: " .. #Net.list_bots(BOARD))
     p.bot_id = nil
 end
 
@@ -226,6 +232,9 @@ end)
 -- Spectators join an already-running board without claiming a player seat.
 local function enter_spectator(g,p)
     if game~=g or not Audience.can_watch(g) or not in_area(p.player_id,BOARD) then return false end
+    for _,indicator in ipairs(g.attack_indicators or {}) do
+        Net.exclude_object_for_player(p.player_id,indicator)
+    end
     p.spectator_offer=nil
     p.spectator_arm=.8
     p.arrived=true
@@ -290,7 +299,7 @@ end
 local function start_spectate(id,token)
     local g=game
     if prompts[id]~=token or not guest_allowed(g,id) then return false end
-    local p={player_id=id,name=Net.get_player_name(id),spectator_guest=true,
+    local p={player_id=id,name=Net.get_player_name(id),spectator_guest=true,board=g.board,
         lobby_position=copy_pos(Net.get_player_position(id)),
         lobby_direction=Net.get_player_direction(id),match=g,transfer_elapsed=0}
     prompts[id]=nil
@@ -371,12 +380,13 @@ local function finish_game(g, reason, disconnected_id)
             end
         end
     end
-    log("Match cleanup complete; Table1 bots remaining: " .. #Net.list_bots(BOARD))
+    log("Match cleanup complete; board bots remaining: " .. #Net.list_bots(BOARD))
 end
 
 local function start_match(l, id, round_limit)
     if lobby ~= l or l.host ~= id or game or next(return_pending) then return false end
-    if #l.players < MIN_PLAYERS or ready_count(l) ~= #l.players then return false end
+    local selected=Boards.match(l)
+    if #l.players < selected.min_players or #l.players>selected.max_players or ready_count(l) ~= #l.players then return false end
     for _, p in ipairs(l.players) do
         -- The host has just answered the start question. Its response callback
         -- may run before the engine clears the busy flag, as in Phase 1.
@@ -390,7 +400,7 @@ local function start_match(l, id, round_limit)
             end
         elseif p.player_id~=id and Net.is_player_busy(p.player_id) then return false end
     end
-    local g = {board=board,players=l.players, order={}, phase="transferring", elapsed=0, turn=0,
+    local g = {board=selected,seat_count=#l.players,players=l.players, order={}, phase="transferring", elapsed=0, turn=0,
         round_limit=round_limit}
     -- Require distinct stable identities so a reconnect cannot claim a
     -- different seat. Secrets remain in memory and are never displayed/logged.
@@ -404,15 +414,19 @@ local function start_match(l, id, round_limit)
         seen[secret]=true
         p.secret=secret
     end
+    BOARD=selected.area
+    if selected==Boards.expanded then spaces,holding=expanded_spaces,expanded_holding
+    else spaces,holding=classic_spaces,classic_holding end
+    g.spaces,g.holding=spaces,holding
     Economy.begin(g)
     for seat, p in ipairs(g.players) do
         Chips.begin(p)
         p.seat, p.position = seat, Config.test_start_positions[seat] or 1
-        assert(p.position%1==0 and p.position>=1 and p.position<=SPACE_COUNT,
+        assert(p.position%1==0 and p.position>=1 and p.position<=selected.space_count,
             "Invalid test start space")
         local test_chip=Config.test_start_chips[seat]
         if test_chip then
-            assert(Config.chips[test_chip],"Invalid test start chip")
+            assert(Chips.info(p,test_chip),"Invalid test start chip")
             assert(Chips.store(p,test_chip))
         end
         p.lobby_position = copy_pos(Net.get_player_position(p.player_id))
@@ -440,7 +454,7 @@ local function start_match(l, id, round_limit)
     lobby, game = nil, g
     local order = {}
     for _, p in ipairs(g.order) do order[#order+1] = "P"..p.seat.." ("..Names.display(p)..")" end
-    log("Starting " .. #g.players .. " player match, " ..
+    log("Starting "..selected.label..": " .. #g.players .. " player match, " ..
         (round_limit==Rounds.unlimited and "unlimited rounds" or (round_limit.." rounds")) ..
         "; turn order: " .. table.concat(order, ", "))
     for _, p in ipairs(g.players) do
@@ -471,6 +485,8 @@ Net:on("player_join", function(event)
     VirusSelect.preload(event.player_id)
     Dice.preload(event.player_id)
     Shops.preload(event.player_id)
+    Shops.preload(event.player_id,Boards.expanded)
+    Synchro.preload(event.player_id)
     Net.provide_asset_for_player(event.player_id, MYSTERY_SFX)
 end)
 
@@ -553,7 +569,8 @@ end
 -- question_player dialogs. The original lobby remains a config fallback.
 local open_rules
 local function lobby_rows(id)
-    local rows=LobbyView.rows(lobby,id,MIN_PLAYERS,MAX_PLAYERS,
+    local selected=Boards.match(game or lobby)
+    local rows=LobbyView.rows(lobby,id,selected.min_players,selected.max_players,
         lobby and lobby.round_limit or Config.round_options[2] or Config.round_options[1],
         game~=nil or next(return_pending)~=nil,game,guest_allowed(game,id))
     if not rules_id then table.insert(rows,#rows,{id="rules",text="HOW TO PLAY"}) end
@@ -614,13 +631,16 @@ local function open_live_lobby(id,token)
         local l=lobby
         local member=l and find_player(l,id)
         if choice=="host" and not l then
-            lobby={host=id,players={},round_limit=Config.round_options[2] or Config.round_options[1]}
+            lobby={board=Boards.classic,host=id,players={},round_limit=Config.round_options[2] or Config.round_options[1]}
             register(lobby,id,true)
-        elseif choice=="join" and l and not member and #l.players<MAX_PLAYERS then
+        elseif choice=="join" and l and not member and #l.players<Boards.match(l).max_players then
             register(l,id,false)
         elseif choice=="ready" and member and l.host~=id then
             member.ready=not member.ready
             log(member.name.." ready: "..tostring(member.ready))
+        elseif choice=="board" and member and l.host==id and #l.players<=4 then
+            l.board=Boards.match(l)==Boards.classic and Boards.expanded or Boards.classic
+            for _,q in ipairs(l.players) do q.ready=q.player_id==l.host end
         elseif choice=="rounds" and member and l.host==id then
             l.round_limit=LobbyView.next_round(l.round_limit,Config.round_options)
         elseif choice=="start" and member and l.host==id then
@@ -645,7 +665,7 @@ local function open_live_lobby(id,token)
         end
         refresh_lobby_views()
     end
-    if not Menu.open(id,{title="TABLE 1",rows=rows,large=true,live=true,
+    if not Menu.open(id,{title="GAME LOBBY",rows=rows,large=true,live=true,
         on_confirm=choose,on_cancel=function() finish_menu(id,token) end}) then
         finish_menu(id,token)
     end
@@ -813,7 +833,7 @@ local function spawn_piece(g, p)
         name="", area_id=BOARD, texture_path=p.texture,
         animation_path=p.animation,
         x=point.x, y=point.y, z=point.z,
-        direction=Direction.diagonal_from_points(spaces[p.position],spaces[Chips.wrap(p.position+1)]),
+        direction=Direction.diagonal_from_points(spaces[p.position],spaces[Chips.wrap(p.position+1,g.board)]),
         warp_in=false, solid=false,
     })
     log("P" .. p.seat .. " (" .. p.name .. ") spawned " .. p.texture ..
@@ -905,7 +925,7 @@ local function start_step(g, p, direction)
     -- Normal rolls advance; forced movement follows the selected attack direction.
     -- Start at the actual bot position to avoid jumping when leaving a group.
     g.from = copy_pos(Net.get_bot_position(p.bot_id))
-    g.next_position = Chips.wrap(p.position + (direction or 1))
+    g.next_position = Chips.wrap(p.position + (direction or 1),g.board)
     g.target = piece_point(g, p, g.next_position)
     g.elapsed = 0
     Net.set_bot_direction(p.bot_id,
@@ -983,6 +1003,11 @@ complete_turn=function(g, p)
     if wrapped and Rounds.reached(g) then show_results(g,"ROUND LIMIT REACHED!"); return end
     -- Exactly one relocation at the boundary between completed turns.
     Visuals.shuffle_data(g)
+    if g.board.expanded_chips then
+        local colors={"green","red","purple"}
+        for n in pairs(g.board.conveyors) do Visuals.conveyor_color(g,n,colors[math.random(#colors)]) end
+    end
+    g.landing_flow,g.lap_rewards=nil,nil
     g.phase, g.elapsed = "landed", 0
 end
 
@@ -1022,7 +1047,7 @@ local function resolve_mystery(g,p,color)
             if not Config.use_custom_menus then
                 reward={kind="money",amount=Config.blocked_chip_cash[color]}
             else
-                award_chip(g,p,Chips.choose(color),"CHIP REWARD")
+                award_chip(g,p,Chips.choose(color,nil,g.board),"CHIP REWARD")
                 return
             end
         end
@@ -1055,15 +1080,45 @@ local function landing_message(g, p, message, full_set)
     end,full_set and SET_STYLE or nil)
 end
 
-resolve_landing=function(g, p)
+local function resolve_space(g, p,flow)
     local space = p.position
-    if space==Config.grass_space then
-        award_chip(g,p,Chips.choose("grass"),"FREE CHIP")
+    if g.board.expanded_chips then
+        if g.board.conveyors[space] and not flow.visited[space] then
+            flow.visited[space]=true
+            local delta,color=Expanded.conveyor(g,space)
+            g.phase="transport_notice"
+            Dialog.notice(g,p,"CONVEYOR",color:upper().." CONVEYOR! MOVE "..math.abs(delta)..
+                (delta>0 and " FORWARD!" or " BACKWARD!"),function()
+                if not is_turn(g,p,"transport_notice") then return end
+                g.phase,g.remaining,g.move_direction,g.move_source="moving",math.abs(delta),delta>0 and 1 or -1,"conveyor"
+                start_step(g,p,g.move_direction)
+            end)
+            return
+        elseif g.board.warps[space] and not flow.visited[space] then
+            flow.visited[space]=true
+            local target=Expanded.warp(g,space)
+            g.phase="transport_notice"
+            Dialog.notice(g,p,"WARP PANEL","WARP TO "..g.board.properties[target].name.."!",function()
+                if not is_turn(g,p,"transport_notice") then return end
+                local previous=p.position
+                p.position=target
+                local point=piece_point(g,p,target)
+                Net.move_bot(p.bot_id,point.x,point.y,point.z)
+                Synchro.move(p,point)
+                reflow_tile(g,previous,p);reflow_tile(g,target,p)
+                g.move_source,g.move_direction="warp",1
+                resolve_landing(g,p)
+            end)
+            return
+        end
+    end
+    if space==g.board.grass_space then
+        award_chip(g,p,Chips.choose("grass",nil,g.board),"FREE CHIP")
         return
     end
     local color=Mystery.color(g,space)
     if color then resolve_mystery(g,p,color); return end
-    if Config.shop_spaces[space] then
+    if g.board.shop_spaces[space] then
         g.phase="chip_shop"
         local function valid() return is_turn(g,p,"chip_shop") end
         Shops.open(g,p,valid,function()
@@ -1071,7 +1126,7 @@ resolve_landing=function(g, p)
         end)
         return
     end
-    local info = Config.properties[space]
+    local info = g.board.properties[space]
     if not info then
         -- START has no extra landing reward beyond the pass bonus.
         complete_turn(g, p)
@@ -1109,11 +1164,9 @@ resolve_landing=function(g, p)
             "Z. NOT ENOUGH ZENNY!")
     else
         g.phase = "purchase"
-        local completes_set=false
-        for other,property in pairs(Config.properties) do
-            if other~=space and property.group==info.group and g.owners[other]==p then
-                completes_set=true; break
-            end
+        local completes_set=true
+        for _,other in ipairs(g.board.groups[info.group]) do
+            if other~=space and g.owners[other]~=p then completes_set=false;break end
         end
         local rent=info.rent*(completes_set and 2 or 1)
         local question="BUY "..info.name.." FOR "..info.price.."Z? RENT "..rent.."Z."
@@ -1140,17 +1193,92 @@ resolve_landing=function(g, p)
     end
 end
 
+-- The move may have crossed Jack-In with a full inventory. Resolve that
+-- offer once, before the final square. Transport never pays lap rewards.
+resolve_landing=function(g,p)
+    if game~=g or g.active~=p then return end
+    if p.bankrupt or p.disqualified then complete_turn(g,p);return end
+    if not g.board.expanded_chips then resolve_space(g,p);return end
+    local reward=table.remove(g.lap_rewards or {},1)
+    if reward then
+        g.phase="lap_reward"
+        Inventory.reward_offer(g,p,reward,function() return is_turn(g,p,"lap_reward") end,function(slot)
+            if not is_turn(g,p,"lap_reward") then return end
+            if type(slot)=="number" then Chips.store(p,reward,slot) end
+            Visuals.show_chip(p)
+            resolve_landing(g,p)
+        end)
+        return
+    end
+    local flow=g.landing_flow or {visited={}}
+    g.landing_flow=flow
+    local function land() resolve_space(g,p,flow) end
+    local function collision()
+        if not g.board.expanded_chips then land();return end
+        local chips=Expanded.collision_chips(g,p,g.move_source)
+        if #chips==0 then land();return end
+        local rows,seen={},{}
+        for _,chip in ipairs(chips) do
+            if not seen[chip] then rows[#rows+1]={id=chip,text=chip:upper()};seen[chip]=true end
+        end
+        rows[#rows+1]={id="skip",text="SKIP"}
+        g.phase="collision"
+        local plan={path={p.position},hit_tiles={[p.position]=true}}
+        Dialog.open(g,p,{title="COLLISION ATTACK",rows=rows,large=true,font_owner=p,initial_id="skip",
+            profile=function(row) if row.id~="skip" then return Inventory.profile(p,row.id) end end,
+            property_preview=true,on_cursor_change=function(row)
+                if row.id=="skip" then Preview.clear(g);Net.track_with_player_camera(p.player_id,p.bot_id)
+                else Preview.focus(g,p,spaces,plan) end
+            end},Config.confirm_seconds,"skip",function(chip)
+                if not is_turn(g,p,"collision") then return end
+                Preview.clear(g);Net.track_with_player_camera(p.player_id,p.bot_id)
+                if chip=="skip" or not Chips.can_use(p,chip) or #Expanded.collision_targets(g,p)==0 then land()
+                else execute_chip(g,p,chip,g.move_direction or 1,land,true) end
+            end)
+    end
+    if g.board.synchro[p.position] and not flow.visited[p.position] then
+        flow.visited[p.position]=true
+        Synchro.set(g,p,true);Visuals.show_synchro(p)
+        g.phase="synchro_notice"
+        Dialog.notice(g,p,"FULL SYNCHRO","YOUR NEXT DAMAGE CHIP DEALS DOUBLE DAMAGE!",function()
+            if is_turn(g,p,"synchro_notice") then collision() end
+        end)
+    else collision() end
+end
+
 -- Resolve all direct hits before forced movement. One shared results
 -- message per participant; no turn rotation until everyone acknowledges.
-local function execute_chip(g,p,chip,dir,back)
-    if not is_turn(g,p,"question") or not Chips.can_use(p,chip) then return end
-    local info=Config.chips[chip]
-    local plan=info.range and Chips.plan(g,p,chip,dir) or nil
+execute_chip=function(g,p,chip,dir,back,collision)
+    local phase=collision and "collision" or "question"
+    if not is_turn(g,p,phase) or not Chips.can_use(p,chip) then return end
+    local info=Chips.info(p,chip)
+    local plan=info.range and info.utility~="catch" and not collision and Chips.plan(g,p,chip,dir) or nil
     g.phase="chip_effect"
     Preview.clear(g)
     local messages={Names.display(p).." USED "..chip:upper().."!"}
-    local queue={}
-    if info.shield then
+    local queue,dash_steps={},nil
+    local function hit_message(q,hit)
+        local text=Names.display(q).." LOST "..hit.lost.."Z"
+        if hit.block then text=text.." ("..hit.block..")" end
+        if hit.counter>0 then text=text.."; "..Names.display(p).." COUNTERED FOR "..hit.counter.."Z" end
+        if hit.slow then text=text.." SLOWED" end
+        if hit.empty then text=Names.display(q).." HAS NO CHIPS" end
+        if hit.destroyed and #hit.destroyed>0 then text=text.."; LOST "..table.concat(hit.destroyed,", ") end
+        if hit.push~=0 then
+            queue[#queue+1]={player=q,steps=math.abs(hit.push),direction=hit.push<0 and -1 or 1}
+            text=text.." PUSHED "..math.abs(hit.push)..(hit.push<0 and " BACKWARD" or " FORWARD")
+        end
+        messages[#messages+1]=text.."!"
+        Net.shake_player_camera(q.player_id,2,0.25)
+    end
+    if info.utility=="catch" then
+        local stolen=Expanded.catch_chip(g,p,dir)
+        if not stolen then g.phase=phase;back();return end
+        messages[#messages+1]="STOLE "..stolen.." FROM "..Names.display(dir).."!"
+    elseif info.utility=="quickgauge" or info.utility=="double" then
+        if not Expanded.activate_roll_chip(p,chip) then g.phase=phase;back();return end
+        messages[#messages+1]=chip:upper().." ACTIVE FOR NEXT ROLL!"
+    elseif info.shield then
         assert(Chips.defend(p,chip))
         messages[#messages+1]=chip:upper().." ACTIVE!"
     elseif info.utility=="wind" then
@@ -1163,29 +1291,24 @@ local function execute_chip(g,p,chip,dir,back)
             end
         end
         if count==0 then messages[#messages+1]="NO DEFENSES TO REMOVE!" end
+    elseif g.board.expanded_chips and info.damage then
+        local result=Expanded.attack(g,p,chip,dir,collision)
+        if not result then g.phase=phase;back();return end
+        dash_steps=result.steps
+        if result.doubled then messages[#messages+1]="FULL SYNCHRO! DOUBLE DAMAGE!" end
+        if #result.hits==0 then messages[#messages+1]="NO TARGETS HIT!" end
+        for _,hit in ipairs(result.hits) do hit_message(hit.target,hit) end
+        if result.gain>0 then messages[#messages+1]="RECOVERED "..result.gain.."Z!" end
     elseif plan then
         assert(Chips.consume(p,chip))
         if #plan.targets==0 then messages[#messages+1]="NO TARGETS HIT!" end
-        for _,q in ipairs(plan.targets) do
-            local hit=Chips.hit(p,q,info,dir)
-            local text=Names.display(q).." LOST "..hit.lost.."Z"
-            if hit.block then text=text.." ("..hit.block..")" end
-            if hit.counter>0 then text=text.."; "..Names.display(p).." COUNTERED FOR "..hit.counter.."Z" end
-            if hit.slow then text=text.." SLOWED" end
-            if hit.push~=0 then
-                queue[#queue+1]={player=q,steps=math.abs(hit.push),
-                    direction=hit.push<0 and -1 or 1}
-                text=text.." PUSHED "..math.abs(hit.push)..
-                    (hit.push<0 and " BACKWARD" or " FORWARD")
-            end
-            messages[#messages+1]=text.."!"
-            Net.shake_player_camera(q.player_id,2,0.25)
-        end
-    else g.phase="question"; back(); return end
+        for _,q in ipairs(plan.targets) do hit_message(q,Chips.hit(p,q,info,dir)) end
+    else g.phase=phase; back(); return end
     for _,q in ipairs(g.players) do
         Visuals.update_money(q)
         Visuals.show_modifier(q)
         Visuals.show_chip(q)
+        if g.board.expanded_chips then Synchro.sync(g,q);Visuals.show_synchro(q) end
     end
     local function finish()
         if game~=g or g.active~=p then return end
@@ -1204,8 +1327,13 @@ local function execute_chip(g,p,chip,dir,back)
                 if remaining==0 then
                     if settle_bankruptcy(g) then return end
                     if p.disqualified then complete_turn(g,p); return end
-                    g.phase="question"
-                    back()
+                    if dash_steps and dash_steps>0 then
+                        g.decision_epoch=(g.decision_epoch or 0)+1
+                        Dialog.stop_turn(g)
+                        g.phase,g.remaining,g.move_direction,g.move_source="moving",dash_steps,1,"dash"
+                        g.landing_flow,g.lap_rewards=nil,nil
+                        start_step(g,p,1)
+                    else g.phase=phase;back() end
                 end
             end)
         end
@@ -1258,6 +1386,30 @@ open_player_turn=function(g,p,extra,remaining)
             Net.track_with_player_camera(member.player_id,p.bot_id)
         end
         Visuals.show_turn(g,p)
+        if g.board.expanded_chips then
+            local result=Expanded.roll(p)
+            g.roll=result.total
+            Visuals.show_modifier(p);Visuals.show_chip(p)
+            g.phase="dice_animation"
+            local function move()
+                if not is_turn(g,p,"dice_animation") then return end
+                g.phase,g.remaining,g.move_direction,g.move_source="moving",result.total,1,"dice"
+                g.landing_flow,g.lap_rewards=nil,nil
+                start_step(g,p,1)
+            end
+            if result.second then
+                Dice.start(g,p,result.first,result.modifier,result.first,false,function()
+                    if not is_turn(g,p,"dice_animation") then return end
+                    local label=result.first.." PLUS "..result.second..(result.bonus>0 and (" BONUS "..result.bonus) or "")
+                    Dice.start(g,p,result.second,result.modifier,result.total,false,move,extra,
+                        {title="SECOND DIE",label="FULLCUST SECOND DIE",settled_label=label})
+                end,extra,{title="FIRST DIE",label="FULLCUST TWO DICE"})
+            else
+                local details=result.chip=="quickgauge" and {title="ROLLING",label="QUICKGAUGE PLUS 2"..(result.bonus>2 and " HP PLUS 2" or "")} or nil
+                Dice.start(g,p,result.first,result.modifier,result.total,false,move,extra,details)
+            end
+            return
+        end
         local modifier,die
         g.roll,modifier,die=Mystery.roll(p)
         Visuals.show_modifier(p)
@@ -1266,7 +1418,7 @@ open_player_turn=function(g,p,extra,remaining)
             g.remaining=g.roll
             log("P"..p.seat.." rolled "..g.roll.." from space "..p.position..
                 " (die "..die..", modifier "..tostring(modifier)..")")
-            g.phase="moving"
+            g.phase,g.move_direction,g.move_source="moving",1,"dice"
             start_step(g,p)
         end
         local function animate(reroll,after)
@@ -1475,6 +1627,7 @@ local function restore_hud(g)
             Visuals.update_money(p)
             Visuals.show_modifier(p)
             Visuals.show_chip(p)
+            Visuals.show_synchro(p)
         else Font.clear(p,false) end
     end
     for _,p in ipairs(g.spectators or {}) do
@@ -1569,7 +1722,7 @@ try_resume=function(g)
         if phase=="area_steal" and not g.owners[active.position] then
             -- Property returned to the bank while the old offer was open.
             Dialog.clear(g)
-            resolve_landing(g,active)
+            resolve_space(g,active,g.landing_flow or {visited={}})
             return
         end
         for _,p in ipairs(removed) do
@@ -1695,14 +1848,22 @@ Net:on("tick", function(event)
         g.elapsed = g.elapsed + dt
         local t = math.min(g.elapsed / STEP_SECONDS, 1)
         local a, b = g.from, g.target
-        Net.move_bot(p.bot_id, a.x+(b.x-a.x)*t, a.y+(b.y-a.y)*t, a.z+(b.z-a.z)*t)
+        local point={x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t,z=a.z+(b.z-a.z)*t}
+        Net.move_bot(p.bot_id,point.x,point.y,point.z)
+        Synchro.move(p,point)
         if t >= 1 then
             local previous = p.position
             p.position = g.next_position
-            if not forced and p.position == 1 then
-                local reward = Economy.pass_start(p)
-                Visuals.update_money(p)
-                log("P" .. p.seat .. " passed START: +" .. reward .. "Z; balance " .. p.money)
+            if not forced then
+                local reward=Expanded.jack_in(g,p,previous,p.position,g.move_direction or 1,g.move_source or "dice")
+                if reward then
+                    Visuals.update_money(p);Visuals.show_chip(p)
+                    if reward.chip and not reward.stored then
+                        g.lap_rewards=g.lap_rewards or {}
+                        g.lap_rewards[#g.lap_rewards+1]=reward.chip
+                    end
+                    log("P"..p.seat.." passed START: +"..reward.money.."Z; balance "..p.money)
+                end
             end
             reflow_tile(g, previous, p)
             reflow_tile(g, p.position, p)
@@ -1712,7 +1873,7 @@ Net:on("tick", function(event)
                 else g.push_done() end
             else
                 g.remaining = g.remaining - 1
-                if g.remaining > 0 then start_step(g,p)
+                if g.remaining > 0 then start_step(g,p,g.move_direction)
                 else
                     log("P"..p.seat.." landed on space "..p.position)
                     resolve_landing(g,p)
@@ -1731,4 +1892,4 @@ Net:on("tick", function(event)
     end
 end)
 
-log("Phase 8 ready: " .. SPACE_COUNT .. " board spaces; " .. MIN_PLAYERS .. "-" .. MAX_PLAYERS .. " players.")
+log("Table 1 and Table 2 ready; up to 6 players on Table 2.")

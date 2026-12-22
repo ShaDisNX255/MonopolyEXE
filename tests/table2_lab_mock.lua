@@ -26,6 +26,8 @@ local function emit(event,data) for _,fn in ipairs(handlers[event] or {}) do fn(
 local present,area,locked=true,"default",false
 local counter,invalid=0,0
 local sounds={}
+local indicators={}
+local camera
 local function player(id)
     if id~="tester" or not present then invalid=invalid+1;error("invalid player: "..tostring(id)) end
     return true
@@ -45,6 +47,11 @@ function Net.get_object_by_id(a,n) assert(a=="table2");return objects[n] end
 function Net.get_tile(a,x,y,z) assert(a=="table2");return clone(assert(tiles[key(x,y,z)],key(x,y,z))) end
 function Net.set_tile(a,x,y,z,gid) assert(a=="table2");tiles[key(x,y,z)]={gid=gid} end
 function Net.set_object_data(a,i,data) assert(a=="table2");objects[i].data=clone(data) end
+function Net.get_tileset(a,path) assert(a=="table2");return {first_gid=60} end
+function Net.create_object(a,data) assert(a=="table2");counter=counter+1;indicators[counter]=clone(data);return counter end
+function Net.remove_object(a,i) assert(a=="table2" and indicators[i]);indicators[i]=nil end
+function Net.list_players(a) assert(a=="table2");return {"tester"} end
+function Net.move_player_camera(id,x,y,z) player(id);camera={x=x,y=y,z=z} end
 function Net.create_bot(data) assert(data.area_id=="table2");counter=counter+1;bots[counter]=clone(data);return counter end
 function Net.is_bot(i) return bots[i]~=nil end
 function Net.remove_bot(i) assert(bots[i]);bots[i]=nil end
@@ -189,6 +196,17 @@ action("use_chip");select("FullCust")
 assert(p.roll_chip=="double")
 position(10);action("forced");select(2)
 await_menu("FORCE SECOND DIE");select(3)
+local saw_spin,saw_settle=false,false
+for _=1,100 do
+    local d=g.dice_view
+    if d and d.die==3 then
+        if d.settled then assert(d.details=="2 PLUS 3");saw_settle=true
+        else assert(d.details=="FULLCUST SECOND DIE");saw_spin=true end
+    end
+    if current then break end
+    tick()
+end
+assert(saw_spin and saw_settle,"second die reveal timing")
 await_menu("BUY PROPERTY");select(0)
 assert(p.position==15 and not p.roll_chip)
 -- Dash replaces dice and earns its normal Jack-In award.
@@ -196,14 +214,16 @@ p.chips={"DashAttack"};p.lab_turn_open=false
 q.position=30;g.players[3].position=1
 for i=4,6 do g.players[i].position=12 end
 position(29);local oldmoney=p.money;local qmoney=q.money
-action("use_chip");select("DashAttack");select(1)
+action("use_chip");select("DashAttack")
+assert(size(indicators)==2 and camera,"dash aim should show two panels")
+select(1);assert(size(indicators)==0,"aim cleanup")
 await_menu("BATTLE CHIP");dismiss()
 assert(p.position==1 and p.money==oldmoney+350 and q.money==qmoney-100 and #p.chips==1)
 -- Catcher targets the chosen nearest seat holding a chip; consuming it
 -- makes room when the user's inventory already contains two chips.
 p.chips={"Catcher","WideSword"};p.lab_turn_open=false
 q.chips={"M-Cannon"};q.position=2;g.players[3].position=2
-position(1);action("use_chip");select("Catcher");await_menu("CATCHER TARGET");select(2);dismiss()
+position(1);action("use_chip");select("Catcher");await_menu("CATCHER TARGET");assert(size(indicators)==1);select(2);assert(size(indicators)==0);dismiss()
 assert(p.chips[1]=="WideSword" and p.chips[2]=="M-Cannon" and #q.chips==0)
 -- Mystery Data plays the reward cue, and the event preview distinguishes
 -- it from direct movement. Force an ordinary cash reward for this check.

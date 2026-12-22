@@ -166,10 +166,10 @@ C.preview_sizes={ShockWave={64,56},Jealousy={64,56},Catcher={64,56}}
 -- In particular, active shields and tactical chip theft are Astro Land's
 -- specialty, while Higsby offers heavier direct attacks.
 C.table2_shop_stock={
-    {chip="Cannon",price=100,tier=0,shop="damage",lines={"100Z DAMAGE","NEAREST TARGET","STRAIGHT LINE"}},
+    {chip="Cannon",price=100,tier=0,shop="both",lines={"100Z DAMAGE","NEAREST TARGET","STRAIGHT LINE"}},
     {chip="AirShot1",price=100,tier=0,shop="both",lines={"50Z DAMAGE","PUSH 1 SPACE","STRAIGHT LINE"}},
     {chip="Thunder",price=150,tier=0,shop="damage",lines={"50Z DAMAGE","NEXT ROLL 1 3","STRAIGHT LINE"}},
-    {chip="MiniBomb",price=150,tier=0,shop="damage",lines={"150Z DAMAGE","HIT EXACTLY","3 SPACES AHEAD"}},
+    {chip="MiniBomb",price=150,tier=0,shop="both",lines={"150Z DAMAGE","HIT EXACTLY","3 SPACES AHEAD"}},
     {chip="Sword",price=150,tier=0,shop="damage",lines={"200Z DAMAGE","ADJACENT SPACE","EITHER WAY"}},
     {chip="WideSword",price=150,tier=0,shop="damage",lines={"150Z EACH","BOTH ADJACENT","SPACES"}},
     {chip="ShockWave",price=150,tier=0,shop="damage",lines={"100Z EACH","STRAIGHT LINE","THROUGH TARGETS","TO NEXT CORNER"}},

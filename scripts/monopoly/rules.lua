@@ -3,18 +3,18 @@
 local R={}
 R.topics={
     {title="GETTING STARTED",pages={
-        "Welcome to MonopolyEXE! Talk to the Mr. Prog to host or join a game for 2 to 4 players.",
+        "Welcome to MonopolyEXE! Talk to the Mr. Prog to host or join a game. Table 1 supports 2 to 4 players; Table 2 supports 2 to 6. The host selects BOARD before starting.",
         "Everyone must be ready. The host chooses 10, 15, 25 or unlimited rounds. Pick a virus and color before the match starts.",
         "If a match is already running, choose Spectate at the host Mr. Prog to watch. Press Cancel to return to the lobby. Spectators do not take turns.",
-        "Everyone starts with 1500 Zenny. Turn order is random. On your turn, use the menu to roll, use a chip, manage properties or trade.",
+        "Table 1 starts with 1500 Zenny; Table 2 starts with 2500 Zenny. Turn order is random. On your turn, use the menu to roll, use a chip, manage properties or trade.",
     }},
     {title="MOVEMENT AND MONEY",pages={
-        "Roll a die to advance 1 to 6 spaces. Passing START gives you 250 Zenny. Higsby's and Aster Land are Battle Chip shops. Landing on the grass corner gives a random free Battle Chip, with stronger chips being rarer.",
+        "Roll a die to advance 1 to 6 spaces. Passing START gives 250 Zenny on Table 1 or 350 Zenny and a basic Battle Chip on Table 2. Higsby's and Astro Land are Battle Chip shops. Landing on the grass corner gives a random free Battle Chip, with stronger chips being rarer.",
         "Your pre-roll decisions share one 60-second countdown. If you run out of time, you automatically roll. Property purchases and shop visits have their own timers.",
     }},
     {title="PROPERTIES",pages={
         "Land on an unowned property to buy it, if you have enough Zenny. If you decline or time out, it remains available.",
-        "Land on another player's property and you must pay rent. Owning both properties of the same color doubles their base rent.",
+        "Land on another player's property and you must pay rent. Owning all properties of the same color doubles their base rent.",
         "Own a full color set to develop its properties through the Properties menu. Each upgrade costs half the property price, rounded up to 50Z.",
         "A Mr. Prog raises rent to three times base rent. A normal Navi raises it to four times. Existing developments stay with traded properties.",
     }},
@@ -30,10 +30,15 @@ R.topics={
     {title="BATTLE CHIPS",pages={
         "Hold up to two Battle Chips but use only one per turn. Open Use Chip to see their artwork and effects. Attack chips make opponents lose Zenny, and some push or slow them. Check the marked tiles before confirming.",
         "Barrier absorbs up to 50Z of one attack and blocks its push. Invis protects you for the next two own-turn cycles, and reserves one chip slot while active. AntiDmg counters an attack for 100Z.",
-        "NorthWind removes opponents' defenses. FullCust lets you reroll after rolling. AreaSteal can take an opponent's property instead of paying rent.",
+        "NorthWind removes opponents' defenses. On Table 1, FullCust lets you reroll after rolling. On Table 2, activate it before rolling to roll two dice. AreaSteal can take an opponent's property instead of paying rent.",
         "Landing on a shop lets you buy one chip in 30 seconds. Trailing players get better stock based on net worth. Tied leaders get basic stock by default.",
-        "Higsby's has a one-in-three chance per visit to offer one or two higher-tier chips to any player. Trailing players get 50Z off those chips. Aster Land keeps standard stock and prices.",
+        "Higsby's has a one-in-three chance per visit to offer one or two higher-tier chips to any player. Trailing players get 50Z off those chips. Astro Land keeps standard stock and prices.",
         "Buying fills a free chip slot or lets you replace one if both are full. While Invis is active, you may buy or receive chips in the other slot, or replace the chip held there. The active Invis slot cannot be replaced. Forced movement does not open shops or grant START, Mystery Data or grass-corner rewards. If pushed onto an opponent's property, you must pay rent.",
+    }},
+    {title="TABLE 2 EVENTS",pages={
+        "Green conveyors move you forward; red move you backward; purple choose either direction. Warps send you to a random property. Neither transport pays the Jack-In reward, even if it crosses or lands on Start.",
+        "Full Synchro doubles your next damage chip and is lost if hit. Landing on an occupied panel lets you use one damage chip against all opponents there, regardless of usual range, if you have not used a chip this turn.",
+        "QuickGauge adds two to your next roll. DashAttack replaces your roll, hits opponents on the path to the next corner and earns normal Jack-In rewards. Table 2 has additional battle chips and different shop inventories. Check the chip descriptions.",
     }},
     {title="WINNING AND LEAVING",pages={
         "Bankrupt players are eliminated and their properties return to the bank. If the match continues, they are asked whether to spectate or return to the lobby. Spectators can press Cancel to leave. With two players left, bankruptcy ends the match. In a limited-round match, reaching the chosen round limit ends the game and the highest net worth among survivors wins. In unlimited mode, there is no round limit: the last remaining player wins.",
@@ -43,3 +48,4 @@ R.topics={
     }},
 }
 return R
+

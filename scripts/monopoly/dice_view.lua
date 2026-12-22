@@ -118,6 +118,7 @@ function D.start(g,active,die,modifier,total,reroll,callback,extra,details)
     if details then
         s.title=Names.short(active,18).." "..(details.title or "ROLLING")
         s.details=details.label
+        s.settled_details=details.settled_label
         if modifier~="bugfrag" then s.r,s.g,s.b=134,255,145 end
     end
     s.extra=extra
@@ -131,10 +132,12 @@ function D.tick(g,delta)
     s.elapsed=s.elapsed+delta
     if not s.settled and s.elapsed>=C.dice_spin_seconds then
         s.settled=true
+        if s.settled_details then s.details=s.settled_details end
         s.elapsed=0 -- preserve full result hold even after a long tick
         draw_state(g,s,"ROLL_"..s.die)
         sound(g,C.dice_stop_sfx)
         for _,p in ipairs(Audience.all(g)) do
+            if s.settled_details then text(p,"modifier",s.details,183,1.25,MINT) end
             text(p,"total","TOTAL "..s.total,205,2,result_tint(s))
         end
         return

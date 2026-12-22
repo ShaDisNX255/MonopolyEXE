@@ -1,0 +1,278 @@
+-- Run from repo root. Exercise the actual public match controller and real
+-- menu callbacks against a mocked server; test-mode flag must be disabled.
+local objects,named,tiles={},{},{}
+local file=assert(io.open("areas/table2.tmx","r"))
+local xml=file:read("*a");file:close()
+local function clone(t) local o={} for k,v in pairs(t) do o[k]=v end return o end
+local function size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
+for tag in xml:gmatch("<object%s+([^>]+)>") do
+    local a={}
+    for k,v in tag:gmatch('([%w_]+)="([^"]*)"') do a[k]=v end
+    local obj={x=tonumber(a.x)/32,y=tonumber(a.y)/32,z=0,data={gid=tonumber(a.gid)}}
+    objects[tonumber(a.id)]=obj
+    if a.name then named[a.name]=obj end
+end
+local function key(x,y,z) return string.format("%d:%d:%d",x,y,z) end
+do
+    local y=0
+    for line in xml:match('<data encoding="csv">%s*(.-)%s*</data>'):gmatch("[^\r\n]+") do
+        local x=0
+        for n in line:gmatch("%d+") do tiles[key(x,y,0)]={gid=tonumber(n)};x=x+1 end
+        y=y+1
+    end
+end
+local handlers,bots,players,indicators,classic_tiles,classic_objects={},{},{},{},{},{}
+local nextid=0
+local function counter() nextid=nextid+1;return nextid end
+local function emit(event,data) for _,fn in ipairs(handlers[event] or {}) do fn(data) end end
+local function player(id) return assert(players[id],"invalid player: "..tostring(id)) end
+local function real_players(area)
+    local ids={}
+    for id,p in pairs(players) do if p.area==area then ids[#ids+1]=id end end
+    return ids
+end
+Net={}
+function Net:on(name,fn) handlers[name]=handlers[name] or {};table.insert(handlers[name],fn) end
+function Net.is_player(id) return players[id]~=nil end
+function Net.get_player_area(id) return player(id).area end
+function Net.get_player_name(id) return player(id).name end
+function Net.get_player_secret(id) return player(id).secret end
+function Net.get_player_position(id) return {x=1,y=2,z=0} end
+function Net.get_player_direction(id) return "Down Right" end
+function Net.is_player_in_widget(id) player(id);return false end
+function Net.is_player_busy(id) player(id);return false end
+function Net.lock_player_input(id) player(id).locked=true end
+function Net.unlock_player_input(id) player(id).locked=false end
+function Net.transfer_player(id,to,...) player(id).area=to;emit("player_area_transfer",{player_id=id}) end
+function Net.get_object_by_name(a,n)
+    if a=="default" then return {x=n=="Bot Spawn" and 1 or 2,y=2,z=0} end
+    if a=="Table1" then return {x=tonumber(n),y=0,z=0} end
+    assert(a=="table2");return named[n]
+end
+function Net.get_object_by_id(a,n)
+    if a=="Table1" then classic_objects[n]=classic_objects[n] or {x=n,y=1,z=0,data={gid=28}};return classic_objects[n] end
+    assert(a=="table2");return objects[n]
+end
+function Net.get_tile(a,x,y,z)
+    local k=key(x,y,z)
+    if a=="Table1" then return clone(classic_tiles[k] or {gid=1}) end
+    assert(a=="table2");return clone(assert(tiles[k],k))
+end
+function Net.set_tile(a,x,y,z,gid)
+    local t=a=="Table1" and classic_tiles or tiles;t[key(x,y,z)]={gid=gid}
+end
+function Net.set_object_data(a,i,data) Net.get_object_by_id(a,i).data=clone(data) end
+function Net.get_tileset(a,path) assert(a=="table2" or a=="Table1");return {first_gid=60} end
+function Net.create_object(a,data) local i=counter();indicators[i]={area=a,data=data,excluded={}};return i end
+function Net.remove_object(a,i) assert(indicators[i] and indicators[i].area==a);indicators[i]=nil end
+function Net.exclude_object_for_player(id,i) player(id);indicators[i].excluded[id]=true end
+Net.list_players=real_players
+function Net.create_bot(data) local i=counter();bots[i]=clone(data);return i end
+function Net.list_bots(a) local t={} for id,b in pairs(bots) do if b.area_id==a then t[#t+1]=id end end return t end
+function Net.is_bot(i) return bots[i]~=nil end
+function Net.remove_bot(i) assert(bots[i]);bots[i]=nil end
+function Net.get_bot_position(i) return clone(assert(bots[i])) end
+function Net.move_bot(i,x,y,z) local p=assert(bots[i]);p.x,p.y,p.z=x,y,z end
+function Net.set_bot_direction(i,d) assert(bots[i]);bots[i].direction=d end
+function Net.animate_bot(i,state,loop) assert(bots[i]);assert(state=="DEFAULT" and loop==true) end
+function Net.track_with_player_camera(id,bot) player(id).camera=bot end
+function Net.move_player_camera(id,x,y,z) player(id).camera={x=x,y=y,z=z} end
+function Net.player_alloc_sprite(id,k,data) player(id).sprites[k]=true end
+function Net.player_draw_sprite(id,sp,data) assert(player(id).sprites[sp],sp);player(id).draws[data.id]=clone(data) end
+function Net.player_erase_sprite(id,i) player(id).draws[i]=nil end
+function Net.player_dealloc_sprite(id,sp) player(id).sprites[sp]=nil end
+setmetatable(Net,{__index=function(_,k) return function(id,...) player(id);return true end end})
+local Menu=require("scripts/monopoly/menu")
+local current={}
+local original,origclose,origset,origresume=Menu.open,Menu.close,Menu.set_rows,Menu.resume
+function Menu.close(id,disc) current[id]=nil;return origclose(id,disc) end
+function Menu.open(id,spec)
+    local ok=original(id,spec)
+    if ok then current[id]=spec end
+    return ok
+end
+function Menu.set_rows(id,rows)
+    local ok=origset(id,rows)
+    if ok and current[id] then current[id].rows=rows end
+    return ok
+end
+function Menu.resume(id,s)
+    local ok=origresume(id,s)
+    if ok and s then current[id]=s end
+    return ok
+end
+local Economy=require("scripts/monopoly/economy")
+local g
+local origbegin=Economy.begin
+function Economy.begin(match) g=match;origbegin(match) end
+local Expanded=require("scripts/monopoly/table2_rules")
+local force_roll,force_conveyor,force_warp
+local oroll,oconveyor,owarp=Expanded.roll,Expanded.conveyor,Expanded.warp
+function Expanded.roll(p)
+    if force_roll then
+        local a,b=table.unpack(force_roll);force_roll=nil
+        return oroll(p,nil,a,b)
+    end
+    return oroll(p)
+end
+function Expanded.conveyor(g,n)
+    if force_conveyor then local d=force_conveyor;force_conveyor=nil;return d,d>0 and "green" or "red" end
+    return oconveyor(g,n)
+end
+function Expanded.warp(g,n)
+    if force_warp then local d=force_warp;force_warp=nil;return d end
+    return owarp(g,n)
+end
+local Config=require("scripts/monopoly/config")
+-- Match speed only; unchanged gameplay logic.
+Config.selection_seconds=2
+for i=1,6 do Config.test_start_chips[i]="Cannon" end
+local function tick(n) for _=1,n or 1 do emit("tick",{delta_time=.25}) end end
+-- Use callbacks directly when a choice is already identified from the real
+-- model; cursor callbacks and cleanup are still the actual production ones.
+local function choose(id,choice)
+    local s=assert(current[id],"no menu for "..id)
+    local row
+    for _,r in ipairs(s.rows) do if r.id==choice then row=r;break end end
+    assert(row and row.enabled~=false and not row.inspect_only,"missing choice "..tostring(choice).." in "..s.title)
+    if s.on_cursor_change then s.on_cursor_change(row) end
+    if not s.live then Menu.close(id,false) end
+    s.on_confirm(choice)
+    tick()
+end
+local function inspect(id,choice)
+    local s=assert(current[id])
+    for _,r in ipairs(s.rows) do if r.id==choice then s.on_cursor_change(r);return end end
+    error("missing preview row")
+end
+local function await(id,title)
+    for _=1,400 do
+        if current[id] and current[id].title==title then return end
+        tick()
+    end
+    error("timed out waiting for "..title.." phase "..tostring(g and g.phase).." got "..tostring(current[id] and current[id].title))
+end
+local function join(id,secret)
+    players[id]={name=id,area="default",secret=secret or id,sprites={},draws={}}
+    emit("player_join",{player_id=id})
+end
+local function interact(id) emit("actor_interaction",{player_id=id,actor_id=1,button=0}) end
+local function acknowledge()
+    for _=1,30 do
+        local ids={}
+        for _,p in ipairs(g.players) do
+            local s=current[p.player_id]
+            if s and (s.title=="BATTLE CHIP" or s.title=="PROPERTY" or s.title=="FULL SYNCHRO") then ids[#ids+1]=p.player_id end
+        end
+        if #ids==0 then return end
+        for _,id in ipairs(ids) do if current[id] then choose(id,"continue") end end
+    end
+    error("too many acknowledgement pages")
+end
+local function place(p,n)
+    p.position=n
+    local point=g.spaces[n];Net.move_bot(p.bot_id,point.x,point.y,point.z)
+end
+local function active_turn()
+    for _=1,300 do if g.phase=="question" and current[g.active.player_id] and current[g.active.player_id].title=="YOUR TURN" then return g.active end;tick() end
+    error("next turn missing")
+end
+local function private(id,n)
+    assert(size(indicators)==n)
+    for _,ind in pairs(indicators) do
+        assert(ind.area==g.board.area and not ind.excluded[id])
+        for _,other in ipairs(Net.list_players(g.board.area)) do if other~=id then assert(ind.excluded[other]) end end
+    end
+end
+math.randomseed(21)
+dofile("scripts/main.lua")
+for i=1,7 do join("P"..i) end
+interact("P1");choose("P1","host");choose("P1","board")
+for i=2,6 do
+    local id="P"..i;interact(id);choose(id,"join");choose(id,"ready")
+end
+assert(current.P1.rows[7].id=="board" and current.P1.rows[7].right=="TABLE 2" and current.P1.rows[7].enabled==false)
+choose("P1","start")
+assert(g.board.area=="table2" and #g.players==6 and g.seat_count==6)
+for _,p in ipairs(g.players) do assert(p.money==2500 and players[p.player_id].area=="table2") end
+local a=active_turn()
+assert(#Net.list_bots("table2")==6)
+local b=g.players[a.seat%6+1]
+local c=g.players[(a.seat+1)%6+1]
+-- Develop property 26, which is outside Table 1, highlighting it only for
+-- the browsing player. A three-property color set is required.
+for _,n in ipairs({25,26,27}) do g.owners[n]=a end
+choose(a.player_id,"develop");inspect(a.player_id,26);private(a.player_id,1)
+assert(player(a.player_id).camera.x==g.spaces[26].x)
+choose(a.player_id,26);choose(a.player_id,1);assert(g.levels[26]==1)
+await(a.player_id,"TURN ACTION");choose(a.player_id,"continue");assert(size(indicators)==0)
+-- Trade preview for sender and recipient. Acceptance restores tracking.
+g.owners[29]=b
+choose(a.player_id,"trade");choose(a.player_id,b);choose(a.player_id,"swap")
+inspect(a.player_id,26);private(a.player_id,1)
+choose(a.player_id,26);inspect(a.player_id,29);private(a.player_id,1)
+choose(a.player_id,29);choose(a.player_id,0);choose(a.player_id,1)
+inspect(b.player_id,"GET");private(b.player_id,1)
+inspect(b.player_id,"GIVE");private(b.player_id,1)
+choose(b.player_id,"accept");assert(g.owners[26]==b and g.owners[29]==a)
+await(a.player_id,"TURN ACTION");choose(a.player_id,"continue");assert(size(indicators)==0)
+-- A normal attack uses the exact same preview as the lab, excluding
+-- opponents, then consumes one chip and hits all occupants in range.
+place(a,29);place(b,30);place(c,30)
+for _,p in ipairs(g.players) do if p~=a and p~=b and p~=c then place(p,12) end end
+a.chips={"WideSword","Cannon"};a.chip_used=false
+choose(a.player_id,"chip");choose(a.player_id,1);private(a.player_id,2)
+local bm,cm=b.money,c.money
+choose(a.player_id,1);choose(a.player_id,1)
+acknowledge();assert(b.money==bm-150 and c.money==cm-150)
+assert(g.phase=="question" and size(indicators)==0)
+-- Spectate from lobby on the correct board.
+interact("P7");choose("P7","spectate");assert(player("P7").area=="table2" and #g.spectators==1)
+-- Lap chip reward and full inventory prompt. FullCust checks both rolls.
+a.chip_used=false;a.chips={"FullCust","Sword"}
+choose(a.player_id,"chip");choose(a.player_id,1);choose(a.player_id,1);choose(a.player_id,1);acknowledge()
+assert(a.roll_chip=="double" and #a.chips==1)
+place(a,28);a.chips={"Sword","Barrier"};force_roll={1,2}
+local money=a.money
+choose(a.player_id,"roll")
+await(a.player_id,"NEW CHIP");assert(a.position==1 and a.money==money+350)
+choose(a.player_id,"no");assert(#a.chips==2)
+a=active_turn()
+-- Land on a conveyor; no Jack-In rewards even when it takes the player to
+-- Start. The collision menu is skipped here by clearing chips.
+place(a,3);a.chips={};force_roll={1};force_conveyor=-3;money=a.money
+choose(a.player_id,"roll");await(a.player_id,"CONVEYOR");choose(a.player_id,"continue")
+for _=1,40 do if g.phase=="landed" then break end;tick() end
+assert(a.position==1 and a.money==money)
+a=active_turn()
+-- Warp to a property and resolve the actual property purchase.
+place(a,5);a.chips={};force_roll={1};force_warp=3;g.owners[3]=nil
+choose(a.player_id,"roll");await(a.player_id,"WARP PANEL");choose(a.player_id,"continue")
+await(a.player_id,"BUY PROPERTY");assert(current[a.player_id].initial_id==1);choose(a.player_id,1)
+acknowledge();assert(g.owners[3]==a)
+a=active_turn()
+-- Gain Synchro BEFORE collision; hit every opponent on the same tile.
+place(a,7);b=g.players[a.seat%6+1];c=g.players[(a.seat+1)%6+1]
+place(b,8);place(c,8);b.shield=nil;c.shield=nil
+for _,p in ipairs(g.players) do if p~=a and p~=b and p~=c then place(p,12) end end
+a.chip_used=false;a.chips={"Sword"};force_roll={1}
+bm,cm=b.money,c.money
+choose(a.player_id,"roll");await(a.player_id,"FULL SYNCHRO");assert(a.full_synchro and a.synchro_bot)
+choose(a.player_id,"continue");await(a.player_id,"COLLISION ATTACK");choose(a.player_id,"Sword")
+acknowledge();assert(b.money==bm-400 and c.money==cm-400 and not a.full_synchro and not a.synchro_bot)
+a=active_turn()
+-- Reconnection preserves match and view; spectator and all pieces remain.
+a.chips={"Cannon"};a.chip_used=false;choose(a.player_id,"chip");choose(a.player_id,1);assert(size(indicators)>0)
+local old=a.player_id;local identity=player(old).secret
+players[old]=nil;emit("player_disconnect",{player_id=old});assert(g.paused and size(indicators)==0)
+join("REJOIN",identity);tick(5);assert(not g.paused and a.player_id=="REJOIN" and size(indicators)>0)
+-- Forfeit everyone via disconnection timeout, then start Table 1. This
+-- checks board cleanup, seat cap and that the new match uses classic rules.
+for _,p in ipairs(g.players) do players[p.player_id]=nil;emit("player_disconnect",{player_id=p.player_id}) end
+tick(300)
+assert(#Net.list_bots("table2")==0 and size(indicators)==0 and player("P7").area=="default")
+join("C1");join("C2")
+interact("C1");choose("C1","host");interact("C2");choose("C2","join");choose("C2","ready")
+choose("C1","start");a=active_turn()
+assert(g.board.area=="Table1" and #g.players==2 and a.money==1500)
+print("PASS: real lobby, six seats, development and trade highlights, attacks, guest spectate, FullCust, lap, conveyor, warp, collision, reconnection, cleanup, Table 1 switch")

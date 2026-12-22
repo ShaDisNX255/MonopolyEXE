@@ -17,6 +17,7 @@ local Roster=require("scripts/monopoly/virus_roster")
 local Synchro=require("scripts/monopoly/synchro_visual")
 local Direction=require("scripts/libs/direction")
 local Enums=require("scripts/libs/enums")
+local Preview=require("scripts/monopoly/attack_preview")
 local T={}
 local STEP=.4
 local MYSTERY_SFX="/server/assets/sfx/item_get.ogg"
@@ -62,6 +63,7 @@ function T.install(opts)
     local function remove_world(s,disconnected)
         local g=s.g
         if not g then return end
+        Preview.clear(g)
         Dice.clear(g,disconnected and s.id or nil)
         g.timed_windows={}
         Menu.close(s.id,disconnected)
@@ -96,16 +98,19 @@ function T.install(opts)
         track(s,s.g.active)
         refresh(s)
     end
-    local function menu(s,title,rows,confirm,back,initial,profile)
+    local function menu(s,title,rows,confirm,back,initial,profile,cursor)
         if not live(s) then return end
+        Preview.clear(s.g)
         s.hidden=false
-        if not Menu.open(s.id,{title=title,large=true,font_owner=viewer(s),rows=rows,
-            initial_id=initial,profile=profile,profile_back="BACK",on_confirm=function(id)
+        if not Menu.open(s.id,{title=title,large=cursor==nil,font_owner=viewer(s),rows=rows,
+            initial_id=initial,profile=profile,profile_back="BACK",property_preview=cursor~=nil,
+            on_cursor_change=cursor,on_confirm=function(id)
                 if live(s) then
+                    if cursor then Preview.clear(s.g);track(s,active(s)) end
                     local ok,err=pcall(confirm,id)
                     if not ok then log("Action failed: "..tostring(err));cleanup(s,false,true) end
                 end
-            end,on_cancel=function() if live(s) then (back or function() open_menu(s) end)() end end}) then
+            end,on_cancel=function() if live(s) then if cursor then Preview.clear(s.g);track(s,active(s)) end; (back or function() open_menu(s) end)() end end}) then
             s.hidden=true
             log("Menu could not open; press Confirm to retry")
             return false
@@ -532,7 +537,7 @@ function T.install(opts)
                 if not live(s) then return end
                 local label=result.first.." PLUS "..result.second..(result.bonus>0 and (" BONUS "..result.bonus) or "")
                 Dice.start(s.g,p,result.second,result.modifier,result.total,false,move,false,
-                    {title="SECOND DIE",label=label})
+                    {title="SECOND DIE",label="FULLCUST SECOND DIE",settled_label=label})
             end,false,{title="FIRST DIE",label="FULLCUST TWO DICE"})
         else
             local details=result.chip=="quickgauge" and {title="ROLLING",label="QUICKGAUGE PLUS 2"..(result.bonus>2 and " HP PLUS 2" or "")} or nil
@@ -588,7 +593,11 @@ function T.install(opts)
                         report(s,message);refresh(s)
                         notice(s,"CATCHER",message,function() hide(s) end)
                     else notice(s,"CATCHER","CHIP UNAVAILABLE",function() hide(s) end) end
-                end,function() use_chip(s) end)
+                end,function() use_chip(s) end,nil,nil,function(r)
+                    if r.id=="back" then Preview.clear(s.g);track(s,p);return end
+                    local q=s.g.players[r.id]
+                    Preview.focus(s.g,p,spaces,{path={q.position},hit_tiles={[q.position]=true}},s.id)
+                end)
             else
                 local aims={}
                 for _,dir in ipairs(Chips.aims(p,id)) do
@@ -608,7 +617,10 @@ function T.install(opts)
                             else hide(s) end
                         end)
                     end
-                end,function() use_chip(s) end)
+                end,function() use_chip(s) end,nil,nil,function(r)
+                    if r.id=="back" then Preview.clear(s.g);track(s,p);return end
+                    Preview.focus(s.g,p,spaces,Chips.plan(s.g,p,id,r.id),s.id)
+                end)
             end
         end,nil,nil,function(r) if r.id~="back" then return Inventory.profile(p,r.id) end end)
     end

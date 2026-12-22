@@ -5,6 +5,8 @@ local Economy=require("scripts/monopoly/economy")
 local Config=require("scripts/monopoly/config")
 local Visuals=require("scripts/monopoly/visuals")
 local A={}
+local Boards=require("scripts/monopoly/boards")
+local Preview=require("scripts/monopoly/attack_preview")
 local Names=require("scripts/monopoly/names")
 local function notice(ctx,text)
     if not ctx.valid() then return end
@@ -16,6 +18,7 @@ end
 -- before moving to a fixed point; the other players keep their normal camera.
 local function restore_preview(ctx)
     if not ctx.preview or not ctx.valid() then return end
+    Preview.clear(ctx.g)
     Net.track_with_player_camera(ctx.p.player_id,ctx.track_bot_id or ctx.p.bot_id)
     ctx.preview=false
 end
@@ -23,12 +26,8 @@ local function preview(ctx,row)
     if not ctx.valid() then return end
     local point=row.space and ctx.spaces[row.space]
     if not point then restore_preview(ctx); return end
-    local id=ctx.p.player_id
-    -- Reconnecting clients may have a newly restored tracking camera.
-    Net.track_with_player_camera(id)
     ctx.preview=true
-    -- Immediate move avoids queuing slides when quickly scrolling a list.
-    Net.move_player_camera(id,point.x,point.y,point.z,0)
+    Preview.focus(ctx.g,ctx.p,ctx.spaces,{path={row.space},hit_tiles={[row.space]=true},focus=row.space})
 end
 function A.restore_preview(ctx)
     restore_preview(ctx)
@@ -51,13 +50,13 @@ local function select(ctx,title,rows,callback)
 end
 local function properties(g,p,with_level)
     local rows={}
-    for space=1,20 do
+    for space=1,Boards.match(g).space_count do
         if g.owners[space]==p then
             local level=g.levels[space] or 0
-            local text=Config.properties[space].name
+            local text=Boards.match(g).properties[space].name
             if with_level then text=text.." LV"..level.." "..Economy.rent(g,space).."Z" end
             rows[#rows+1]={id=space,text=text,space=space,
-                tint=Config.group_tints[Config.properties[space].group]}
+                tint=Config.group_tints[Boards.match(g).properties[space].group]}
         end
     end
     return rows
@@ -68,14 +67,14 @@ function A.develop(ctx)
     select(ctx,"YOUR PROPERTIES",rows,function(space)
         local level=g.levels[space] or 0
         if level>=2 then notice(ctx,"THIS PROPERTY IS FULLY DEVELOPED!"); return end
-        if not Economy.has_set(g,p,Config.properties[space].group) then
-            notice(ctx,"OWN BOTH PROPERTIES IN THE COLOR SET TO DEVELOP!"); return
+        if not Economy.has_set(g,p,Boards.match(g).properties[space].group) then
+            notice(ctx,"OWN ALL PROPERTIES IN THE COLOR SET TO DEVELOP!"); return
         end
-        local cost=Economy.upgrade_cost(space)
+        local cost=Economy.upgrade_cost(space,g)
         if not Economy.can_develop(g,p,space) then notice(ctx,"NOT ENOUGH ZENNY!"); return end
         local npc=level==0 and "MR. PROG" or "NORMAL NAVI"
-        Dialog.ask(g,p,"DEVELOP PROPERTY","ADD "..npc.." TO "..Config.properties[space].name.." FOR "..cost..
-            "Z? NEW RENT "..Config.properties[space].rent*Config.development.rent_multiplier[level+1].."Z.",
+        Dialog.ask(g,p,"DEVELOP PROPERTY","ADD "..npc.." TO "..Boards.match(g).properties[space].name.." FOR "..cost..
+            "Z? NEW RENT "..Boards.match(g).properties[space].rent*Config.development.rent_multiplier[level+1].."Z.",
             Config.confirm_seconds,function(response)
             if not ctx.valid() then return end
             if response~=1 then ctx.back(); return end
@@ -91,8 +90,8 @@ function A.develop(ctx)
     end)
 end
 
-local function describe(space)
-    return space and Config.properties[space].name or "NO PROPERTY"
+local function describe(g,space)
+    return space and Boards.match(g).properties[space].name or "NO PROPERTY"
 end
 -- The recipient sees the offer from their own perspective, not the proposer's.
 -- Both property rows are inspectable, but only Accept/Decline submit a decision.
@@ -102,7 +101,7 @@ local function review_rows(g,label,space,cash)
         or {r=155,g=70,b=0,color_mode=2}
     local text=label
     if space then
-        text=text.." "..Config.properties[space].name
+        text=text.." "..Boards.match(g).properties[space].name
         if cash>0 then
             local combined=text.." "..cash.."Z"
             if #combined<=20 then text=combined
@@ -126,7 +125,7 @@ local function offer(ctx,b,t)
     local g,a=ctx.g,ctx.p
     if not ctx.valid() then return end
     if not Economy.valid_trade(g,a,b,t) then notice(ctx,"TRADE IS NO LONGER VALID!"); return end
-    local give,want=describe(t.give),describe(t.want)
+    local give,want=describe(g,t.give),describe(g,t.want)
     if t.money>0 then give=(t.give and give.." AND " or "")..t.money.."Z"
     elseif t.money<0 then want=(t.want and want.." AND " or "")..(-t.money).."Z" end
     Dialog.ask(g,a,"CONFIRM OFFER","OFFER "..Names.display(b).." "..give.." FOR "..want.."?",
@@ -137,7 +136,7 @@ local function offer(ctx,b,t)
             notice(ctx,"TRADE IS NO LONGER VALID!"); return
         end
         restore_preview(ctx)
-        local review={p=b,spaces=ctx.spaces,track_bot_id=a.bot_id,valid=ctx.valid}
+        local review={g=g,p=b,spaces=ctx.spaces,track_bot_id=a.bot_id,valid=ctx.valid}
         local decided=false
         g.trade_wait={a=a,b=b}
         Visuals.show_trade_wait(a,b)
@@ -241,3 +240,4 @@ function A.trade(ctx)
     end)
 end
 return A
+
