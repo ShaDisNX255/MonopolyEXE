@@ -147,4 +147,72 @@ C.dice_hold_seconds=0.9
 -- Fixed-length roll sound matches the automatic dice animation.
 C.dice_roll_sfx="/server/assets/sfx/Dice_roll_short.ogg"
 C.dice_stop_sfx="/server/assets/sfx/Dice_hit.ogg"
+-- Table 2 playtest-only chip expansion. Table 1 keeps its own pool,
+-- shop stock and FullCust reroll behavior until a deliberate integration.
+C.table2_chips={
+    HiCannon={damage=200,range="line"},
+    ["M-Cannon"]={damage=300,range="line"},
+    WideSword={damage=150,range="wide"},
+    ShockWave={damage=100,range="pierce"},
+    DashAttack={damage=100,range="dash",movement=true},
+    Roll={damage=150,range="nearest",drain=true},
+    Jealousy={damage=50,range="nearest",break_chips=true},
+    Catcher={utility="catch",range="nearest"},
+    QuickGauge={utility="quickgauge"},
+    FullCust={utility="double"},
+}
+C.preview_sizes={ShockWave={64,56},Jealousy={64,56},Catcher={64,56}}
+-- Each chip belongs to a shop. Rank tiers retain the catch-up mechanic.
+-- In particular, active shields and tactical chip theft are Astro Land's
+-- specialty, while Higsby offers heavier direct attacks.
+C.table2_shop_stock={
+    {chip="Cannon",price=100,tier=0,shop="damage",lines={"100Z DAMAGE","NEAREST TARGET","STRAIGHT LINE"}},
+    {chip="AirShot1",price=100,tier=0,shop="both",lines={"50Z DAMAGE","PUSH 1 SPACE","STRAIGHT LINE"}},
+    {chip="Thunder",price=150,tier=0,shop="damage",lines={"50Z DAMAGE","NEXT ROLL 1 3","STRAIGHT LINE"}},
+    {chip="MiniBomb",price=150,tier=0,shop="damage",lines={"150Z DAMAGE","HIT EXACTLY","3 SPACES AHEAD"}},
+    {chip="Sword",price=150,tier=0,shop="damage",lines={"200Z DAMAGE","ADJACENT SPACE","EITHER WAY"}},
+    {chip="WideSword",price=150,tier=0,shop="damage",lines={"150Z EACH","BOTH ADJACENT","SPACES"}},
+    {chip="ShockWave",price=150,tier=0,shop="damage",lines={"100Z EACH","STRAIGHT LINE","THROUGH TARGETS","TO NEXT CORNER"}},
+    {chip="HiCannon",price=200,tier=1,shop="damage",lines={"200Z DAMAGE","NEAREST TARGET","STRAIGHT LINE"}},
+    {chip="AirShot2",price=150,tier=1,shop="both",lines={"100Z DAMAGE","PUSH 2 SPACES","STRAIGHT LINE"}},
+    {chip="Spreader",price=200,tier=1,shop="damage",lines={"100Z DAMAGE","WHOLE SIDE","OF BOARD"}},
+    {chip="LongSword",price=200,tier=1,shop="damage",lines={"200Z DAMAGE","NEXT 2 SPACES","EITHER WAY"}},
+    {chip="M-Cannon",price=300,tier=2,shop="damage",lines={"300Z DAMAGE","NEAREST TARGET","STRAIGHT LINE"}},
+    {chip="Roll",price=300,tier=2,shop="damage",lines={"150Z EACH","CLOSEST FOES","GAIN Z LOST"}},
+    {chip="Barrier",price=100,tier=0,shop="utility",lines={"ABSORB 50Z","BLOCK PUSH","ONE HIT"}},
+    {chip="QuickGauge",price=100,tier=0,shop="utility",lines={"ADD 2 SPACES","TO NEXT ROLL"}},
+    {chip="NorthWind",price=100,tier=1,shop="utility",lines={"REMOVE ALL","FOE DEFENSES"}},
+    {chip="FullCust",price=200,tier=1,shop="utility",lines={"ROLL TWO DICE","ADD THE RESULTS","NEXT ROLL"}},
+    {chip="Catcher",price=200,tier=1,shop="utility",lines={"STEAL ONE CHIP","CLOSEST FOE","RANDOM HELD CHIP"}},
+    {chip="DashAttack",price=200,tier=1,shop="utility",lines={"100Z EACH","DASH TO NEXT","FORWARD CORNER","REPLACES ROLL"}},
+    {chip="Invis",price=200,tier=2,shop="utility",lines={"AVOID ATTACKS","2 TURN CYCLES","USES 1 SLOT"}},
+    {chip="AntiDmg",price=200,tier=2,shop="utility",lines={"BLOCK ATTACK","COUNTER 100Z","ONE HIT"}},
+    {chip="AreaSteal",price=300,tier=2,shop="utility",lines={"TAKE PROPERTY","INSTEAD OF","PAYING RENT"}},
+    {chip="Jealousy",price=300,tier=2,shop="utility",lines={"DESTROY HELD","CHIPS OF CLOSEST","FOES","50Z PER CHIP"}},
+}
+-- Weighted draws: Jack-In is basic only; BMD and grass can give rare chips.
+-- Preserve the original mystery-data reward KIND probabilities (income
+-- and free chips are still mutually exclusive).
+C.table2_chip_rewards={
+    jack_in={{chip="Cannon",weight=20},{chip="MiniBomb",weight=15},{chip="Sword",weight=15},
+        {chip="AirShot1",weight=15},{chip="Barrier",weight=10},{chip="Thunder",weight=10},
+        {chip="WideSword",weight=10},{chip="QuickGauge",weight=5}},
+    green={{chip="Cannon",weight=15},{chip="MiniBomb",weight=15},{chip="Sword",weight=10},
+        {chip="AirShot1",weight=15},{chip="Barrier",weight=10},{chip="Thunder",weight=10},
+        {chip="WideSword",weight=10},{chip="QuickGauge",weight=10},{chip="ShockWave",weight=5}},
+    blue={{chip="HiCannon",weight=12},{chip="AirShot2",weight=10},{chip="Spreader",weight=8},
+        {chip="LongSword",weight=8},{chip="FullCust",weight=10},{chip="DashAttack",weight=10},
+        {chip="Catcher",weight=8},{chip="Invis",weight=8},{chip="NorthWind",weight=6},
+        {chip="M-Cannon",weight=5},{chip="Roll",weight=5},{chip="Jealousy",weight=4},
+        {chip="AreaSteal",weight=4},{chip="AntiDmg",weight=2}},
+    grass={{chip="Cannon",weight=12},{chip="MiniBomb",weight=9},{chip="Sword",weight=9},
+        {chip="AirShot1",weight=10},{chip="Barrier",weight=8},{chip="Thunder",weight=6},
+        {chip="WideSword",weight=6},{chip="QuickGauge",weight=6},{chip="ShockWave",weight=4},
+        {chip="HiCannon",weight=4},{chip="AirShot2",weight=4},{chip="Spreader",weight=3},
+        {chip="LongSword",weight=3},{chip="FullCust",weight=3},{chip="DashAttack",weight=3},
+        {chip="Catcher",weight=2},{chip="NorthWind",weight=2},
+        {chip="M-Cannon",weight=1},{chip="Roll",weight=1},{chip="Jealousy",weight=1},
+        {chip="Invis",weight=1},{chip="AntiDmg",weight=1},{chip="AreaSteal",weight=1}},
+}
 return C
+

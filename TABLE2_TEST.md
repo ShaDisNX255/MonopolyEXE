@@ -1,4 +1,4 @@
-# Table 2 — Phase 2 mechanics lab
+# Table 2 — Phase 3 chips and mechanics lab
 
 This is a **private development-only mode**, not a second playable board yet.
 The default lobby and Table 1 remain active when the flag is disabled.
@@ -45,8 +45,8 @@ flag on a public server.
   every victim of a multi-target hit. The charge is spent on use even if
   no targets are hit. Getting hit for positive damage also removes the
   charge; fully blocked hits do not. Utility/defense chips do not consume it.
-  The animation now includes the required directional states and has a
-  provisional 10 pixel upward origin adjustment. The actual client
+  The animation now uses the player's supplied corrected file verbatim,
+  including complete directional animation frames. The actual client
   rendering still needs verification.
 
 ## Quick test recipes
@@ -74,13 +74,13 @@ inspection. LAST EVENTS keeps recent reports; the server console has the full lo
 | --- | --- |
 | PLAYERS | Cycle 2–6 seats; reset scenario each time. Compact HUD only at 5/6. |
 | TEST PIECE | Select any seat and track its virus. Dummy-seat decisions are shown on the real tester's client. |
-| ROLL DICE / FORCE ROLL | Normal or deterministic movement with actual special-space landing resolution. Forced rolls ignore and consume pending roll modifiers. |
+| ROLL DICE / FORCE ROLL | Normal or deterministic movement with actual special-space landing resolution. Forced rolls ignore and consume pending Mystery Data modifiers, but retain chip effects. |
 | SET POSITION / EVENT PREVIEW | Visual-only debug placement, without triggering events or rewards. Use TRIGGER EVENT instead for actual events. |
 | GROUP / SPREAD VIRUSES | Test shared-panel positioning and recentering. |
 | OWNERSHIP DEMO / CLEAR OWNERSHIP | Preview or restore all ownership tiles. |
 | BUY / DEVELOP CURRENT | Manually purchase or develop selected property; development validates full set, funds and level. |
 | GIVE CHIP | Debug inventory assignment; if full, replace slot 1. |
-| USE CHIP | Existing damaging chips (board-aware ranges), defenses and NorthWind. The real launcher remains isolated from this lab. |
+| USE CHIP | Expanded damaging, defense and utility chips; artwork and descriptions. |
 | NEW TURN | Reset the selected seat's chip-use budget; ordinary rolls begin a new turn unless the seat already used a chip before rolling. |
 | FULL SYNCHRO | Manually toggle the selected virus's buff/effect. |
 | CONVEYOR 4 / CONVEYOR 23 / SHUFFLE CONVEYORS | Cycle or randomize marker tiles using the tile API. |
@@ -89,13 +89,68 @@ inspection. LAST EVENTS keeps recent reports; the server console has the full lo
 | SPECTATOR HUD | Switch between P1 and the read-only spectator HUD preview. |
 | RESET / EXIT LAB | Remove pieces/developments/effects, restore original map tiles, and reset or return to the origin lobby position. Reconnect after exiting. |
 
+## Phase 3 chips and shops
+
+All nine new artwork files are provided by the user, with the UFO preview
+mapped to Catcher and the other unnamed image mapped to Jealousy.
+Larger 64×56 previews are scaled to fit; the assets are untouched.
+
+| Chip | Provisional behavior | Price / tier |
+| --- | --- | --- |
+| HiCannon | 200Z, Cannon targeting | 200Z / mid |
+| M-Cannon | 300Z, Cannon targeting | 300Z / rare |
+| WideSword | 150Z to both adjacent spaces | 150Z / basic |
+| ShockWave | 100Z to everyone in the chosen straight direction to the next corner | 150Z / basic |
+| DashAttack | Replaces roll, moves forward to next corner, 100Z per opponent on passed/destination panels; landing resolves normally | 200Z / mid |
+| Roll | 150Z per closest opponent, including ties; user gains actual Zenny lost | 300Z / rare |
+| Jealousy | Closest opponent(s), destroys all held inventory chips, 50Z per destroyed chip | 300Z / rare |
+| Catcher | Choose a closest opponent with a chip; steal one random held chip | 200Z / mid |
+| QuickGauge | +2 to next roll | 100Z / basic |
+| FullCust | Two independent dice, added together on the next roll | 200Z / mid |
+
+Jealousy does not destroy equipped defenses or abilities. Invis/AntiDmg
+prevent destruction; Barrier reduces the Zenny damage. Catcher is a
+non-damaging utility and steals from inventory only, not a defense.
+For a collision, DashAttack can be used as a same-panel damaging chip
+without moving again; all damaging chips respect the one-chip-use budget.
+Roll/Jealousy use shortest circular board distance, so ties hit all closest
+players. DashAttack applies damage to everyone on the planned path before
+animating its movement. BugFrag restricts each FullCust die to 1–3;
+HPMemory adds 2 once. Forced dice ignore the Mystery Data modifier but
+still apply QuickGauge or the chosen two FullCust dice.
+
+Higsby's (16) specializes in damage chips and retains occasional higher-tier
+featured/discounted offers. Astro Land (24) specializes in tactical and
+movement chips. AirShot appears in both. Rank-based catch-up stock is retained;
+the leaders see basic stock, mid-ranked players see mid-tier, and last place
+sees rare stock. Blue Mystery Data and grass can yield higher-tier new chips;
+Jack-In rewards remain basic only, and green Mystery Data stays basic.
+No existing Mystery Data cash/drop-kind probabilities were changed.
+
+### Phase 3 quick tests
+
+- GIVE CHIP, USE CHIP, and shop browsing show the supplied chip profiles.
+- QuickGauge: give/use it, then FORCE ROLL 3; move 5 spaces.
+- FullCust: give/use it, then FORCE ROLL 2 and FORCE SECOND DIE 4; watch both
+  animations and move 6 spaces total.
+- DashAttack: SET POSITION 29, place opponents on 30/1, give/use DashAttack;
+  damage both, reach Jack-In, receive the eligible wage and basic chip.
+- WideSword: set opponents one panel in each direction; use WideSword.
+- ShockWave: group opponents ahead along the same side; watch all be hit.
+- Roll: choose two equidistant foes, use Roll and verify actual Zenny transfer.
+- Jealousy: give nearest opponent(s) chips; use Jealousy to destroy them.
+- Catcher: give nearest opponent a chip, then use Catcher and select the
+  target. Its consumed inventory slot makes room for the stolen chip.
+- TRIGGER EVENT → 16 (Higsby's) or 24 (Astro Land) opens a real purchase menu;
+  you may control a dummy seat to inspect trailing-player stock.
+- TRIGGER EVENT → Mystery Data/grass checks the item-get cue/reward flow.
+  BUY PROPERTY highlights YES, but Cancel/timeout still declines.
+
 The lab retains the provisional 2,500Z starting balance. Normal landing
-purchases, rent, Mystery Data and grass rewards are also testable, but
-shop interactions remain previews; FullCust and AreaSteal are not activated
-in the test menu. Expanded chips, shop inventories, real DashAttack,
-full six-client match/turn rules, trading and lobby board selection belong
-to later phases. No normal Table 1 rules are switched to the Phase 2
-mechanics.
+purchases, rent, Mystery Data, grass rewards, shops and AreaSteal are testable.
+Real multi-client matches, turn rotation, bankruptcy elimination, trading and
+lobby board selection remain for the next phase. Table 1 still uses its old
+chip catalog, shop stock, drop tables and FullCust reroll.
 
 For local regression checks (Lua 5.4), run from the repository root:
 

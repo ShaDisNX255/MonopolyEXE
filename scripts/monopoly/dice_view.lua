@@ -82,7 +82,8 @@ local function allocate_viewer(p,s)
         s.allocated[p]=attempt(Net.player_alloc_sprite,p.player_id,ID,
             {texture_path=TEX,anim_path=ANIM,anim_state="ROLL_ANIMATION"})
         text(p,"title",s.title,65,math.min(1.5,464/(#s.title*7)),WHITE)
-        if s.modifier=="hpmemory" then text(p,"modifier","HPMEMORY PLUS 2",183,1.25,MINT)
+        if s.details then text(p,"modifier",s.details,183,1.25,MINT)
+        elseif s.modifier=="hpmemory" then text(p,"modifier","HPMEMORY PLUS 2",183,1.25,MINT)
         elseif s.modifier=="bugfrag" then text(p,"modifier","BUGFRAG 1 TO 3",183,1.25,PURPLE)
         elseif s.extra then text(p,"modifier","FULLENERGY",183,1.25,MINT) end
         if s.settled then text(p,"total","TOTAL "..s.total,205,2,result_tint(s)) end
@@ -105,7 +106,7 @@ function D.resume(g)
     if not s.settled then s.elapsed=0 end
     restore_view(g,s)
 end
-function D.start(g,active,die,modifier,total,reroll,callback,extra)
+function D.start(g,active,die,modifier,total,reroll,callback,extra,details)
     D.clear(g)
     local s={elapsed=0,die=die,modifier=modifier,total=total,
         allocated={},callback=callback,settled=false,r=255,g=255,b=255}
@@ -114,6 +115,11 @@ function D.start(g,active,die,modifier,total,reroll,callback,extra)
     if modifier=="bugfrag" then s.r,s.g,s.b=208,143,255
     elseif modifier=="hpmemory" or extra or reroll then s.r,s.g,s.b=134,255,145 end
     s.title=Names.short(active,24)..(reroll and " REROLL" or (extra and " EXTRA ROLL" or " ROLLING"))
+    if details then
+        s.title=Names.short(active,18).." "..(details.title or "ROLLING")
+        s.details=details.label
+        if modifier~="bugfrag" then s.r,s.g,s.b=134,255,145 end
+    end
     s.extra=extra
     g.dice_view=s
     restore_view(g,s)
@@ -143,3 +149,4 @@ function D.tick(g,delta)
     end
 end
 return D
+

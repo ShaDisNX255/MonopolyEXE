@@ -6,6 +6,7 @@ local Chips=require("scripts/monopoly/chips")
 local Rules=require("scripts/monopoly/table2_rules")
 local Mystery=require("scripts/monopoly/mystery")
 local Inventory=require("scripts/monopoly/inventory")
+local Shops=require("scripts/monopoly/shops")
 local Dialog=require("scripts/monopoly/timed_dialog")
 local Config=require("scripts/monopoly/config")
 local Visuals=require("scripts/monopoly/visuals")
@@ -18,6 +19,7 @@ local Direction=require("scripts/libs/direction")
 local Enums=require("scripts/libs/enums")
 local T={}
 local STEP=.4
+local MYSTERY_SFX="/server/assets/sfx/item_get.ogg"
 local function log(s) print("[Table2 lab] "..s) end
 local function row(id,text,right) return {id=id,text=text,right=right} end
 local function safe(fn,...)
@@ -94,11 +96,11 @@ function T.install(opts)
         track(s,s.g.active)
         refresh(s)
     end
-    local function menu(s,title,rows,confirm,back,initial)
+    local function menu(s,title,rows,confirm,back,initial,profile)
         if not live(s) then return end
         s.hidden=false
         if not Menu.open(s.id,{title=title,large=true,font_owner=viewer(s),rows=rows,
-            initial_id=initial,on_confirm=function(id)
+            initial_id=initial,profile=profile,profile_back="BACK",on_confirm=function(id)
                 if live(s) then
                     local ok,err=pcall(confirm,id)
                     if not ok then log("Action failed: "..tostring(err));cleanup(s,false,true) end
@@ -129,11 +131,11 @@ function T.install(opts)
             if live(s) then done() end
         end)
     end
-    local function ask(s,title,message,done)
+    local function ask(s,title,message,done,initial)
         s.hidden=false
         Dialog.ask(s.g,viewer(s),title,message,Config.confirm_seconds,function(choice)
             if live(s) then done(choice==1) end
-        end)
+        end,initial)
     end
     local function teleport(s,p,n)
         p.position=n
@@ -230,7 +232,8 @@ function T.install(opts)
     end
     local function give(s)
         local chips={}
-        for chip in pairs(Config.chips) do chips[#chips+1]=chip end
+        local p=active(s)
+        for chip in pairs(Chips.catalog(p)) do chips[#chips+1]=chip end
         table.sort(chips)
         local rows={}
         for _,chip in ipairs(chips) do rows[#rows+1]=row(chip,chip:upper()) end
@@ -241,7 +244,7 @@ function T.install(opts)
             if Chips.has_room(p) then Chips.store(p,id)
             elseif Chips.inventory(p)[1]~=id then Chips.store(p,id,1) end
             refresh(s);open_menu(s)
-        end)
+        end,nil,nil,function(r) if r.id~="back" then return Inventory.profile(p,r.id) end end)
     end
     local function cycle_conveyor(s,n)
         local event=board.conveyors[n]
@@ -267,7 +270,8 @@ function T.install(opts)
     local function grant_chip(s,p,chip,done)
         if Chips.store(p,chip) then
             report(s,"P"..p.seat.." GOT "..chip:upper())
-            refresh(s);done()
+            refresh(s)
+            notice(s,"CHIP REWARD","GOT "..chip.." BATTLE CHIP!",done)
         else reward_offer(s,p,chip,done) end
     end
     local function begin_turn(s,p)
@@ -299,10 +303,23 @@ function T.install(opts)
         if not info or p.bankrupt then done();return end
         local owner=g.owners[n]
         if owner and owner~=p and not owner.bankrupt then
-            local rent=Economy.pay_rent(g,p,n)
-            report(s,"P"..p.seat.." PAID P"..owner.seat.." "..rent.paid.."Z RENT")
-            refresh(s)
-            notice(s,"PROPERTY",info.name.." RENT "..rent.paid.."Z"..(rent.bankrupt and " BANKRUPT" or ""),done)
+            local function pay()
+                local rent=Economy.pay_rent(g,p,n)
+                report(s,"P"..p.seat.." PAID P"..owner.seat.." "..rent.paid.."Z RENT")
+                refresh(s)
+                notice(s,"PROPERTY",info.name.." RENT "..rent.paid.."Z"..(rent.bankrupt and " BANKRUPT" or ""),done)
+            end
+            if Chips.can_use(p,"AreaSteal") then
+                ask(s,"AREASTEAL","TAKE "..info.name.." INSTEAD OF PAYING RENT?",function(yes)
+                    if yes and g.owners[n]==owner and Chips.consume(p,"AreaSteal") then
+                        g.owners[n]=p
+                        Visuals.claim(g,p,spaces[n],n)
+                        refresh(s)
+                        report(s,"P"..p.seat.." STOLE "..info.name)
+                        notice(s,"AREASTEAL",info.name.." STOLEN!",done)
+                    else pay() end
+                end)
+            else pay() end
         elseif not owner and p.money>=info.price then
             ask(s,"BUY PROPERTY",info.name.." FOR "..info.price.."Z?",function(yes)
                 if yes and Economy.buy(g,p,n) then
@@ -311,7 +328,7 @@ function T.install(opts)
                     refresh(s)
                 else report(s,"P"..p.seat.." DECLINED "..info.name) end
                 done()
-            end)
+            end,1) -- highlight YES; timeout and Cancel still decline
         else
             report(s,owner==p and ("P"..p.seat.." OWNS "..info.name) or ("P"..p.seat.." NO PURCHASE AT "..info.name))
             done()
@@ -362,6 +379,10 @@ function T.install(opts)
             local q=h.target
             Synchro.sync(s.g,q)
             local line="P"..q.seat.." LOST "..h.lost.."Z"
+            if h.empty then line="P"..q.seat.." HAD NO CHIPS" end
+            if h.destroyed and #h.destroyed>0 then
+                line=line.." LOST "..table.concat(h.destroyed," ")
+            end
             if h.block then line=line.." "..h.block end
             if h.counter>0 then line=line.." COUNTER "..h.counter.."Z" end
             if h.slow then line=line.." SLOWED" end
@@ -370,6 +391,8 @@ function T.install(opts)
             if h.push~=0 then pushes[#pushes+1]={p=q,n=h.push} end
         end
         if #result.hits==0 then messages[#messages+1]="NO TARGETS HIT" end
+        if result.gain>0 then messages[#messages+1]="P"..p.seat.." GAINED "..result.gain.."Z" end
+        if result.steps then messages[#messages+1]="DASH "..result.steps.." SPACES" end
         for _,line in ipairs(messages) do report(s,line) end
         refresh(s)
         if #result.hits>0 then Net.shake_player_camera(s.id,2,.25) end
@@ -393,7 +416,9 @@ function T.install(opts)
                 push_next()
             end)
         end
-        push_next()
+        if result.steps and not p.bankrupt then
+            start_move(s,p,result.steps,1,"dash",push_next)
+        else push_next() end
     end
     local function collision_offer(s,p,flow,done)
         local chips=Rules.collision_chips(s.g,p,flow.source)
@@ -404,7 +429,9 @@ function T.install(opts)
         for _,chip in ipairs(chips) do
             if not seen[chip] then
                 seen[chip]=true
-                rows[#rows+1]=row(chip,chip:upper(),(Config.chips[chip].damage*(p.full_synchro and 2 or 1)).."Z")
+                local info=Chips.info(p,chip)
+                local damage=info.damage*(p.full_synchro and 2 or 1)
+                rows[#rows+1]=row(chip,chip:upper(),damage.."Z"..(info.break_chips and " EA" or ""))
             end
         end
         rows[#rows+1]=row("skip","SKIP ATTACK")
@@ -412,7 +439,9 @@ function T.install(opts)
         if not menu(s,"COLLISION ATTACK",rows,function(id)
             if id=="skip" then done()
             else attack(s,p,id,flow.dir or 1,true,done) end
-        end,done,"skip") then done() end
+        end,done,"skip",function(r)
+            if r.id~="skip" and r.id~="targets" then return Inventory.profile(p,r.id) end
+        end) then done() end
     end
     resolve_landing=function(s,p,flow)
         flow.visited=flow.visited or {}
@@ -436,71 +465,90 @@ function T.install(opts)
                 if flow.force_conveyor then delta=flow.force_conveyor;flow.force_conveyor=nil end
                 local dir=delta>0 and 1 or -1
                 report(s,"P"..p.seat.." CONVEYOR "..color:upper().." "..(dir==1 and "FORWARD " or "BACKWARD ")..math.abs(delta))
-                start_move(s,p,math.abs(delta),dir,"conveyor",function()
-                    flow.source,flow.dir="conveyor",dir
-                    resolve_landing(s,p,flow)
+                notice(s,"CONVEYOR","P"..p.seat.." WILL MOVE "..math.abs(delta).." SPACE"..(math.abs(delta)==1 and "" or "S")..
+                    (dir==1 and " FORWARD!" or " BACKWARD!"),function()
+                    start_move(s,p,math.abs(delta),dir,"conveyor",function()
+                        flow.source,flow.dir="conveyor",dir
+                        resolve_landing(s,p,flow)
+                    end)
                 end)
             elseif board.warps[n] and not flow.visited[n] then
                 flow.visited[n]=true
                 local dest=flow.force_warp or Rules.warp(s.g,n)
                 flow.force_warp=nil
-                teleport(s,p,dest)
-                report(s,"P"..p.seat.." WARP "..n.." TO "..dest)
-                flow.source,flow.dir="warp",1
-                resolve_landing(s,p,flow)
+                local name=board.properties[dest] and board.properties[dest].name or "JACK IN"
+                notice(s,"WARP PANEL","P"..p.seat.." WILL WARP TO "..name.." AT SPACE "..dest.."!",function()
+                    teleport(s,p,dest)
+                    report(s,"P"..p.seat.." WARP "..n.." TO "..dest)
+                    flow.source,flow.dir="warp",1
+                    resolve_landing(s,p,flow)
+                end)
             elseif n==board.grass_space then
-                grant_chip(s,p,Chips.choose("grass"),done)
+                Net.play_sound_for_player(s.id,MYSTERY_SFX)
+                grant_chip(s,p,Chips.choose("grass",nil,board),done)
             elseif board.mystery_spaces[n] then
                 local color=Mystery.color(s.g,n)
-                local reward=Mystery.choose(color)
-                if reward.kind=="chip" then grant_chip(s,p,Chips.choose(color),done)
-                else
-                    local message,extra=Mystery.apply(p,reward)
-                    report(s,"P"..p.seat.." "..message:upper())
-                    refresh(s)
-                    notice(s,"MYSTERY DATA",message,function()
-                        if extra and not p.bankrupt then
-                            -- Keep the same chip-use budget for the extra roll.
-                            report(s,"FULLENERGY - ROLL AGAIN IN LAB")
-                            refresh(s);track(s,p);hide(s)
-                        else done() end
-                    end)
-                end
+                notice(s,"MYSTERY DATA","Accessing "..color.." Mystery Data...",function()
+                    local reward=Mystery.choose(color)
+                    Net.play_sound_for_player(s.id,MYSTERY_SFX)
+                    if reward.kind=="chip" then grant_chip(s,p,Chips.choose(color,nil,board),done)
+                    else
+                        local message,extra=Mystery.apply(p,reward)
+                        report(s,"P"..p.seat.." "..message:upper())
+                        refresh(s)
+                        notice(s,"MYSTERY REWARD",message,function()
+                            if extra and not p.bankrupt then
+                                -- Keep the same chip-use budget for the extra roll.
+                                report(s,"FULLENERGY - ROLL AGAIN IN LAB")
+                                refresh(s);track(s,p);hide(s)
+                            else done() end
+                        end)
+                    end
+                end)
             elseif board.shop_spaces[n] then
-                report(s,"P"..p.seat.." "..board.shop_spaces[n].." - SHOP PREVIEW")
-                done()
+                report(s,"P"..p.seat.." AT "..board.shop_spaces[n])
+                s.hidden=false
+                Shops.open(s.g,p,function() return live(s) end,done,viewer(s))
             else property_landing(s,p,done) end
         end)
     end
-    roll=function(s,forced)
+    roll=function(s,forced,second)
         local p=active(s)
         if not begin_turn(s,p) then return end
-        local total,modifier,die
-        if forced then
-            total,die=forced,forced
-            p.roll_modifier=nil -- forced test roll is exact, even with a modifier
-        else total,modifier,die=Mystery.roll(p) end
+        local result=Rules.roll(p,nil,forced,second)
         s.hidden=false
         Font.erase(viewer(s),"lab_hint",false)
-        track(s,p)
-        refresh(s)
-        Dice.start(s.g,p,die,modifier,total,false,function()
+        track(s,p);refresh(s)
+        local function move()
             if not live(s) then return end
-            start_move(s,p,total,1,"dice",function()
+            report(s,"P"..p.seat.." ROLLED "..result.total)
+            start_move(s,p,result.total,1,"dice",function()
                 report(s,"P"..p.seat.." LANDED ON "..p.position)
                 resolve_landing(s,p,{source="dice",dir=1})
             end)
-        end)
+        end
+        if result.second then
+            Dice.start(s.g,p,result.first,result.modifier,result.first,false,function()
+                if not live(s) then return end
+                local label=result.first.." PLUS "..result.second..(result.bonus>0 and (" BONUS "..result.bonus) or "")
+                Dice.start(s.g,p,result.second,result.modifier,result.total,false,move,false,
+                    {title="SECOND DIE",label=label})
+            end,false,{title="FIRST DIE",label="FULLCUST TWO DICE"})
+        else
+            local details=result.chip=="quickgauge" and {title="ROLLING",label="QUICKGAUGE PLUS 2"..(result.bonus>2 and " HP PLUS 2" or "")} or nil
+            Dice.start(s.g,p,result.first,result.modifier,result.total,false,move,false,details)
+        end
     end
-    -- Normal chip attacks give a way to test Synchro versus near/far
-    -- opponents without needing to create a collision each time.
+    -- Normal chip attacks, utility chips and movement all use the same
+    -- single-turn budget; landing collision attacks are an additional aim
+    -- option, not a free second chip.
     local function use_chip(s)
         local p=active(s)
         if not begin_turn(s,p) then return end
         local rows,seen={},{}
         for _,chip in ipairs(Chips.inventory(p)) do
-            local info=Config.chips[chip]
-            if not seen[chip] and (info.damage or info.shield or info.utility=="wind") then
+            local info=Chips.info(p,chip)
+            if not seen[chip] and info then
                 seen[chip]=true
                 rows[#rows+1]={id=chip,text=chip:upper(),enabled=Chips.can_use(p,chip)}
             end
@@ -508,7 +556,7 @@ function T.install(opts)
         rows[#rows+1]=row("back","BACK")
         menu(s,"USE CHIP",rows,function(id)
             if id=="back" then open_menu(s);return end
-            local info=Config.chips[id]
+            local info=Chips.info(p,id)
             if info.shield then
                 if Chips.defend(p,id) then report(s,"P"..p.seat.." "..id:upper().." ACTIVE") end
                 refresh(s);hide(s)
@@ -518,19 +566,51 @@ function T.install(opts)
                     report(s,"P"..p.seat.." NORTHWIND CLEARED DEFENSES")
                 end
                 refresh(s);hide(s)
+            elseif info.utility=="quickgauge" or info.utility=="double" then
+                if Rules.activate_roll_chip(p,id) then report(s,"P"..p.seat.." "..id:upper().." NEXT ROLL") end
+                refresh(s);hide(s)
+            elseif info.utility=="steal" then
+                notice(s,"AREASTEAL","OFFERED WHEN LANDING ON AN OWNED PROPERTY",function() hide(s) end)
+            elseif info.utility=="catch" then
+                local candidates=Rules.catcher_targets(s.g,p)
+                if #candidates==0 then
+                    notice(s,"CATCHER","NO CLOSEST OPPONENT HAS A CHIP",function() hide(s) end)
+                    return
+                end
+                local targets={}
+                for _,q in ipairs(candidates) do targets[#targets+1]=row(q.seat,"P"..q.seat,#Chips.inventory(q).." CHIP") end
+                targets[#targets+1]=row("back","BACK")
+                menu(s,"CATCHER TARGET",targets,function(seat)
+                    if seat=="back" then use_chip(s);return end
+                    local stolen=Rules.catch_chip(s.g,p,s.g.players[seat])
+                    if stolen then
+                        local message="P"..p.seat.." STOLE "..stolen.." FROM P"..seat
+                        report(s,message);refresh(s)
+                        notice(s,"CATCHER",message,function() hide(s) end)
+                    else notice(s,"CATCHER","CHIP UNAVAILABLE",function() hide(s) end) end
+                end,function() use_chip(s) end)
             else
                 local aims={}
                 for _,dir in ipairs(Chips.aims(p,id)) do
                     local plan=Chips.plan(s.g,p,id,dir)
-                    aims[#aims+1]=row(dir,dir==1 and "FORWARD" or "BACKWARD",#plan.targets.." HIT")
+                    local label=info.range=="wide" and "BOTH SIDES" or info.range=="nearest" and "CLOSEST FOES"
+                        or info.range=="dash" and ("DASH "..#plan.path.." SPACES")
+                        or info.range=="bomb" and "3 AHEAD" or (dir==1 and "FORWARD" or "BACKWARD")
+                    aims[#aims+1]=row(dir,label,#plan.targets.." HIT")
                 end
                 aims[#aims+1]=row("back","BACK")
                 menu(s,id:upper(),aims,function(dir)
                     if dir=="back" then use_chip(s)
-                    else attack(s,p,id,dir,false,function() hide(s) end) end
+                    else
+                        attack(s,p,id,dir,false,function()
+                            if info.movement then
+                                resolve_landing(s,p,{source="dash",dir=1})
+                            else hide(s) end
+                        end)
+                    end
                 end,function() use_chip(s) end)
             end
-        end)
+        end,nil,nil,function(r) if r.id~="back" then return Inventory.profile(p,r.id) end end)
     end
     local function forced_conveyor(s)
         menu(s,"FORCE CONVEYOR",{row(4,"CONVEYOR 4"),row(23,"CONVEYOR 23"),row("back","BACK")},function(n)
@@ -570,6 +650,7 @@ function T.install(opts)
         local rows={}
         for n=1,board.space_count do
             local name=board.conveyors[n] and "CONVEYOR" or board.warps[n] and "WARP" or board.synchro[n] and "FULL SYNCHRO"
+                or board.shop_spaces[n] or board.mystery_spaces[n] and "MYSTERY DATA" or n==board.grass_space and "GRASS"
             if name then rows[#rows+1]=row(n,n.." "..name) end
         end
         rows[#rows+1]=row("back","BACK")
@@ -614,7 +695,14 @@ function T.install(opts)
         local rows={}
         for n=1,6 do rows[#rows+1]=row(n,"ROLL "..n) end
         rows[#rows+1]=row("back","BACK")
-        menu(s,"FORCE ROLL",rows,function(id) if id=="back" then open_menu(s) else roll(s,id) end end)
+        menu(s,"FORCE ROLL",rows,function(id)
+            if id=="back" then open_menu(s)
+            elseif active(s).roll_chip=="double" then
+                menu(s,"FORCE SECOND DIE",rows,function(second)
+                    if second=="back" then forced_roll(s) else roll(s,id,second) end
+                end,function() forced_roll(s) end)
+            else roll(s,id) end
+        end)
     end
     open_menu=function(s)
         if not live(s) or s.g.dice_view or s.movement then return end
@@ -733,6 +821,8 @@ function T.install(opts)
                     local s={id=q.id,origin=origin}
                     session=s
                     Visuals.preload(q.id);Menu.preload(q.id);Dice.preload(q.id);Synchro.preload(q.id)
+                    Net.provide_asset_for_player(q.id,MYSTERY_SFX)
+                    Shops.preload(q.id,board)
                     Net.lock_player_input(q.id)
                     local point=holding[1]
                     Net.transfer_player(q.id,board.area,false,point.x,point.y,point.z)
@@ -778,7 +868,7 @@ function T.install(opts)
                             else m.rewards[#m.rewards+1]=reward.chip;msg=msg.." CHIP OFFER" end
                         end
                         report(s,msg);refresh(s)
-                        Net.play_sound_for_player(s.id,"/server/assets/sfx/item_get.ogg")
+                        Net.play_sound_for_player(s.id,MYSTERY_SFX)
                     end
                     m.remaining=m.remaining-1
                     if m.remaining>0 then move_step(s)

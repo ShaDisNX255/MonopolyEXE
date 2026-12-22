@@ -26,6 +26,7 @@ for group,spaces in ipairs(members) do
     end
 end
 B.expanded={area="table2",label="TABLE 2",space_count=30,max_players=6,min_players=2,
+    expanded_chips=true,higsby_space=16,
     starting_money=2500,start_reward=350,properties=prop,
     mystery_spaces={[5]=34,[12]=35,[17]=36,[22]=37},
     holding_ids={38,39,41,42,82,83},corners={1,9,16,24},grass_space=9,

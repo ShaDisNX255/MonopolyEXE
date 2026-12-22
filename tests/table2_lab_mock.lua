@@ -25,6 +25,7 @@ local function size(t) local n=0 for _ in pairs(t) do n=n+1 end return n end
 local function emit(event,data) for _,fn in ipairs(handlers[event] or {}) do fn(data) end end
 local present,area,locked=true,"default",false
 local counter,invalid=0,0
+local sounds={}
 local function player(id)
     if id~="tester" or not present then invalid=invalid+1;error("invalid player: "..tostring(id)) end
     return true
@@ -51,6 +52,7 @@ function Net.get_bot_position(i) return clone(assert(bots[i])) end
 function Net.move_bot(i,x,y,z) local p=assert(bots[i]);p.x,p.y,p.z=x,y,z end
 function Net.set_bot_direction(i,d) assert(bots[i]);bots[i].direction=d end
 function Net.animate_bot(i,state,loop) assert(bots[i]);assert(state=="DEFAULT" and loop==true) end
+function Net.play_sound_for_player(id,path) player(id);sounds[path]=(sounds[path] or 0)+1 end
 function Net.player_alloc_sprite(id,k,data) player(id);sprites[k]=true end
 function Net.player_draw_sprite(id,sp,data) player(id);assert(sprites[sp]);draws[data.id]=clone(data) end
 function Net.player_erase_sprite(id,i) player(id);draws[i]=nil end
@@ -96,7 +98,7 @@ local function await_menu(title)
     error("timed out waiting for "..title)
 end
 local function dismiss()
-    while current and (current.title=="BATTLE CHIP" or current.title=="PROPERTY" or current.title=="DEVELOP CURRENT" or current.title=="MYSTERY DATA") do
+    while current and (current.title=="BATTLE CHIP" or current.title=="PROPERTY" or current.title=="DEVELOP CURRENT" or current.title=="MYSTERY DATA" or current.title=="MYSTERY REWARD" or current.title=="CHIP REWARD" or current.title=="CATCHER") do
         select("continue")
     end
 end
@@ -109,8 +111,8 @@ local function action(id) ready();select(id) end
 local function position(n) action("position");select(n) end
 local function piece(n) action("piece");select(n) end
 local function force(n) action("forced");select(n) end
-local function force_warp(from,dest) action("force_warp");select(from);select(dest) end
-local function force_conveyor(n,delta) action("force_conveyor");select(n);select(delta) end
+local function force_warp(from,dest) action("force_warp");select(from);select(dest);await_menu("WARP PANEL");select("continue") end
+local function force_conveyor(n,delta) action("force_conveyor");select(n);select(delta);await_menu("CONVEYOR");select("continue") end
 local function assert_no_invalid() assert(invalid==0,invalid.." calls to fake player handles") end
 math.randomseed(41)
 require("scripts/monopoly/table2_test").install({initial_players=6})
@@ -129,7 +131,7 @@ assert(math.abs(effect.x-piece_pos.x-.03)<.001 and math.abs(effect.y-piece_pos.y
 select("Sword")
 await_menu("BATTLE CHIP");assert(not p.full_synchro and not q.full_synchro and size(bots)==6)
 for i=2,6 do assert(g.players[i].money==2100) end
-dismiss();await_menu("BUY PROPERTY");select(0)
+dismiss();await_menu("BUY PROPERTY");assert(current.initial_id==1);select(0)
 assert(p.position==2 and p.money==2500 and #p.chips==0)
 -- A backwards conveyor directly to Start pays absolutely nothing.
 force_conveyor(4,-3);tick(14)
@@ -170,6 +172,56 @@ dismiss()
 position(4);action("develop");await_menu("DEVELOP CURRENT");dismiss()
 position(2);action("develop")
 assert(g.levels[2]==1 and size(bots)==7)
+-- Phase 3: actual profiled chip menus, QuickGauge, sequential FullCust,
+-- DashAttack with lap reward, Catcher, and shop decisions on dummy seats.
+action("reset")
+p,q=g.players[1],g.players[2]
+action("chip");assert(current.title=="GIVE CHIP")
+assert(current.profile({id="Catcher"}).width==64)
+select("QuickGauge")
+p.chips={"QuickGauge"}
+action("use_chip");select("QuickGauge")
+assert(p.roll_chip=="quickgauge")
+position(7);force(1);await_menu("BUY PROPERTY");select(0)
+assert(p.position==10 and not p.roll_chip)
+p.chips={"FullCust"}
+action("use_chip");select("FullCust")
+assert(p.roll_chip=="double")
+position(10);action("forced");select(2)
+await_menu("FORCE SECOND DIE");select(3)
+await_menu("BUY PROPERTY");select(0)
+assert(p.position==15 and not p.roll_chip)
+-- Dash replaces dice and earns its normal Jack-In award.
+p.chips={"DashAttack"};p.lab_turn_open=false
+q.position=30;g.players[3].position=1
+for i=4,6 do g.players[i].position=12 end
+position(29);local oldmoney=p.money;local qmoney=q.money
+action("use_chip");select("DashAttack");select(1)
+await_menu("BATTLE CHIP");dismiss()
+assert(p.position==1 and p.money==oldmoney+350 and q.money==qmoney-100 and #p.chips==1)
+-- Catcher targets the chosen nearest seat holding a chip; consuming it
+-- makes room when the user's inventory already contains two chips.
+p.chips={"Catcher","WideSword"};p.lab_turn_open=false
+q.chips={"M-Cannon"};q.position=2;g.players[3].position=2
+position(1);action("use_chip");select("Catcher");await_menu("CATCHER TARGET");select(2);dismiss()
+assert(p.chips[1]=="WideSword" and p.chips[2]=="M-Cannon" and #q.chips==0)
+-- Mystery Data plays the reward cue, and the event preview distinguishes
+-- it from direct movement. Force an ordinary cash reward for this check.
+local Mystery=require("scripts/monopoly/mystery");local origchoose=Mystery.choose
+Mystery.choose=function() return {kind="money",amount=100} end
+local num=sounds["/server/assets/sfx/item_get.ogg"] or 0
+action("trigger");select(5);await_menu("MYSTERY DATA");select("continue");await_menu("MYSTERY REWARD")
+assert(sounds["/server/assets/sfx/item_get.ogg"]==num+1);dismiss()
+Mystery.choose=origchoose
+-- Purchases use the actual shop stock and price, and can replace a chip.
+p.chips={};p.money=2500
+action("trigger");select(24);await_menu("ASTRO LAND")
+select("QuickGauge");await_menu("BUY CHIP");select(1)
+assert(p.chips[1]=="QuickGauge" and p.money==2400)
+piece(2);q.chips={"Roll","WideSword"};q.money=2500
+action("trigger");select(16);await_menu("HIGSBY'S")
+select("Cannon");await_menu("REPLACE CHIP");select(1);await_menu("BUY CHIP");select(1)
+assert(q.chips[1]=="Cannon" and q.chips[2]=="WideSword" and q.money>=2350 and q.money<2500)
 action("spectator");action("spectator")
 action("players");assert(size(bots)==2 and tiles[key(11,14,0)].gid==207)
 for _,count in ipairs({3,4,5,6}) do action("players");assert(size(bots)==count) end
@@ -181,4 +233,4 @@ position(30);force(1);await_menu("NEW CHIP")
 present=false;emit("player_disconnect",{player_id="tester"})
 assert(size(bots)==0 and tiles[key(11,14,0)].gid==207)
 assert_no_invalid()
-print("PASS: six-seat lab, real menu input, collision, Synchro, signed conveyor, lap reward, profiled replacement, warp, push/rent, development, spectator, reset, disconnect")
+print("PASS: six-seat lab, real menu input, collision, Synchro, signed conveyor, lap reward, profiled replacement, warp, push/rent, development, spectator, reset, disconnect, Phase 3 chips, two-dice rolls, real shop purchases/replacement")

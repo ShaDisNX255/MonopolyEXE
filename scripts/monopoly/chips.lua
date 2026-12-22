@@ -3,6 +3,17 @@ local C=require("scripts/monopoly/config")
 local B={}
 local Boards=require("scripts/monopoly/boards")
 function B.wrap(n,board) return Boards.wrap(n,board) end
+function B.info(p,chip)
+    return (Boards.player(p).expanded_chips and C.table2_chips[chip]) or C.chips[chip]
+end
+function B.catalog(p)
+    local catalog={}
+    for k,v in pairs(C.chips) do catalog[k]=v end
+    if Boards.player(p).expanded_chips then
+        for k,v in pairs(C.table2_chips) do catalog[k]=v end
+    end
+    return catalog
+end
 local function corner(n,board)
     for _,space in ipairs(board.corners) do if space==n then return true end end
     return false
@@ -28,8 +39,8 @@ local function occupants(g,p,space)
     return hit
 end
 function B.plan(g,p,chip,dir)
-    local info=assert(C.chips[chip])
     local board=Boards.match(g)
+    local info=assert(B.info(p,chip))
     local path,hit,hit_tiles={},{},{}
     local function visit(space)
         path[#path+1]=space
@@ -43,6 +54,30 @@ function B.plan(g,p,chip,dir)
     if info.range=="bomb" then visit(B.wrap(p.position+3,board))
     elseif info.range=="sword" or info.range=="longsword" then
         for n=1,info.range=="sword" and 1 or 2 do visit(B.wrap(p.position+n*dir,board)) end
+    elseif info.range=="wide" then
+        visit(B.wrap(p.position-1,board));visit(B.wrap(p.position+1,board))
+    elseif info.range=="pierce" or info.range=="dash" then
+        -- Dash replaces the roll and hits passed spaces, including its
+        -- destination. ShockWave penetrates the whole chosen straight line.
+        if info.range=="pierce" and #occupants(g,p,p.position)>0 then visit(p.position) end
+        local direction=info.range=="dash" and 1 or dir
+        for n=1,board.space_count-1 do
+            local space=B.wrap(p.position+n*direction,board)
+            visit(space)
+            if corner(space,board) then break end
+        end
+    elseif info.range=="nearest" then
+        local closest=board.space_count
+        for _,q in ipairs(g.players) do
+            if q~=p and not q.bankrupt and not q.disqualified then
+                local dist=math.abs(p.position-q.position)
+                closest=math.min(closest,dist,board.space_count-dist)
+            end
+        end
+        local forward,backward=B.wrap(p.position+closest,board),B.wrap(p.position-closest,board)
+        if closest<board.space_count then
+            visit(forward);if backward~=forward then visit(backward) end
+        end
     elseif info.range=="line" then
         -- Other pieces sharing the shooter's square are the closest targets.
         if #occupants(g,p,p.position)>0 then visit(p.position)
@@ -65,12 +100,13 @@ function B.plan(g,p,chip,dir)
     return {path=path,targets=hit,hit_tiles=hit_tiles}
 end
 function B.aims(p,chip)
-    local range=C.chips[chip].range
-    if range=="bomb" or (range=="row" and not corner(p.position,Boards.player(p))) then return {1} end
+    local range=assert(B.info(p,chip)).range
+    if range=="bomb" or range=="wide" or range=="dash" or range=="nearest" or (range=="row" and not corner(p.position,Boards.player(p))) then return {1} end
     return {1,-1}
 end
 function B.begin(p)
     p.full_synchro=false
+    p.roll_chip=nil
     p.chips,p.shield={},nil
     p.invis_remaining=0
     p.chip_used=false
@@ -101,10 +137,10 @@ function B.has(p,chip)
 end
 function B.can_use(p,chip)
     return not p.bankrupt and not p.disqualified and not p.chip_used
-        and C.chips[chip]~=nil and B.has(p,chip)
+        and B.info(p,chip)~=nil and B.has(p,chip)
 end
 function B.can_store(p,chip,slot)
-    if p.bankrupt or p.disqualified or not C.chips[chip] then return false end
+    if p.bankrupt or p.disqualified or not B.info(p,chip) then return false end
     local list=B.inventory(p)
     if #list<B.slot_limit(p) then return slot==nil end
     return type(slot)=="number" and slot%1==0 and list[slot]~=nil and list[slot]~=chip
@@ -122,15 +158,16 @@ function B.consume(p,chip)
     end
     return false
 end
-function B.choose(color,random)
-    local pool=assert(C.chip_rewards[color])
+function B.choose(color,random,board)
+    local pool=assert((board and board.expanded_chips and C.table2_chip_rewards[color]) or C.chip_rewards[color])
     local total=0
     for _,r in ipairs(pool) do total=total+r.weight end
     local n=(random or math.random)(1,total)
     for _,r in ipairs(pool) do n=n-r.weight; if n<=0 then return r.chip end end
 end
 function B.defend(p,chip)
-    local shield=C.chips[chip].shield
+    local info=B.info(p,chip)
+    local shield=info and info.shield
     if not shield or not B.consume(p,chip) then return false end
     p.shield=shield
     p.invis_remaining=shield=="invis" and C.invis_turns or 0

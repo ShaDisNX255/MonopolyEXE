@@ -1,18 +1,24 @@
 -- Reuse shop profile without price; select by slot, not chip ID.
 local C=require("scripts/monopoly/config")
 local B=require("scripts/monopoly/chips")
+local Boards=require("scripts/monopoly/boards")
 local Menu=require("scripts/monopoly/menu")
 local Dialog=require("scripts/monopoly/timed_dialog")
 local I={}
 local descriptions={}
 for _,entry in ipairs(C.shop_stock) do descriptions[entry.chip]=entry.lines end
+local expanded_descriptions={}
+for _,entry in ipairs(C.table2_shop_stock) do expanded_descriptions[entry.chip]=entry.lines end
 local INFO={r=18,g=42,b=100,color_mode=2}
 local GREEN={r=0,g=100,b=48,color_mode=2}
 local RED={r=155,g=42,b=42,color_mode=2}
-local function chip_profile(chip)
+function I.profile(p,chip)
     local lines={}
-    for _,line in ipairs(descriptions[chip] or {}) do lines[#lines+1]=line end
-    return {title=chip,texture="/server/assets/chips/previews/"..chip..".png",lines=lines}
+    local desc=Boards.player(p).expanded_chips and expanded_descriptions[chip] or descriptions[chip]
+    for _,line in ipairs(desc or {}) do lines[#lines+1]=line end
+    local size=C.preview_sizes[chip] or {56,48}
+    return {title=chip,texture="/server/assets/chips/previews/"..chip..".png",lines=lines,
+        width=size[1],height=size[2]}
 end
 function I.spec(p,title,replace,new_chip)
     local rows={}
@@ -31,13 +37,13 @@ function I.spec(p,title,replace,new_chip)
         profile=function(row)
             local chip=B.inventory(p)[row.id]
             if not chip then return end
-            local profile=chip_profile(chip)
+            local profile=I.profile(p,chip)
             local lines=profile.lines
             if replace then
                 lines[#lines+1]=chip==new_chip and "SAME CHIP" or "REPLACE THIS"
             elseif p.chip_used then lines[#lines+1]="USED THIS TURN"
-            elseif C.chips[chip].utility=="steal" then lines[#lines+1]="ON LANDING"
-            elseif C.chips[chip].utility=="reroll" then lines[#lines+1]="AFTER ROLL" end
+            elseif B.info(p,chip).utility=="steal" then lines[#lines+1]="ON LANDING"
+            elseif B.info(p,chip).utility=="reroll" then lines[#lines+1]="AFTER ROLL" end
             return profile
         end}
 end
@@ -78,7 +84,7 @@ function I.reward_offer(g,p,chip,valid,callback,viewer)
     }
     return Dialog.open(g,viewer or p,{
         title="NEW CHIP",large=true,font_owner=viewer or p,rows=rows,initial_id="no",
-        profile=function() return chip_profile(chip) end,
+        profile=function() return I.profile(p,chip) end,
     },C.reward_offer_seconds,"no",function(choice)
         if not valid() then return end
         if choice~="yes" then callback("back"); return end

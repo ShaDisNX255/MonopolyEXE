@@ -73,10 +73,12 @@ local function draw_profile(s)
     end
     if data then
         -- Center 56x48 art inside the original dark 33x39 preview well.
-        local art_x=PROFILE_X+math.floor((4+33/2)*PROFILE_SCALE-56*CHIP_SCALE/2)
-        local art_y=PROFILE_Y+math.floor((13+39/2)*PROFILE_SCALE-48*CHIP_SCALE/2)
+        local w,h=data.width or 56,data.height or 48
+        local scale=CHIP_SCALE*math.min(56/w,48/h)
+        local art_x=PROFILE_X+math.floor((4+33/2)*PROFILE_SCALE-w*scale/2)
+        local art_y=PROFILE_Y+math.floor((13+39/2)*PROFILE_SCALE-h*scale/2)
         UI.draw(s,"chip_"..key,data.texture,
-            {x=art_x,y=art_y,z=Z+2,sx=CHIP_SCALE,sy=CHIP_SCALE})
+            {x=art_x,y=art_y,z=Z+2,sx=scale,sy=scale})
         if data.price~=nil then
         local price=data.price.."Z"
         local price_scale=1.35
@@ -340,3 +342,4 @@ Net:on("virtual_input",function(event)
     end
 end)
 return M
+

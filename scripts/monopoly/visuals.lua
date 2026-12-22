@@ -47,7 +47,12 @@ function V.update_money(p)
 end
 
 function V.show_modifier(p)
-    if p.roll_modifier=="hpmemory" then
+    if p.roll_chip then
+        local text=p.roll_chip=="double" and "FULLCUST TWO DICE" or "QUICKGAUGE PLUS 2"
+        if p.roll_modifier=="hpmemory" then text=text.." HP PLUS 2"
+        elseif p.roll_modifier=="bugfrag" then text=text.." BUGFRAG" end
+        Font.draw(p,"modifier",text,8,88,1,{tint=MINT,shadow=true})
+    elseif p.roll_modifier=="hpmemory" then
         Font.draw(p,"modifier","HPMEMORY NEXT ROLL",8,88,1,{tint=MINT,shadow=true})
     elseif p.roll_modifier=="bugfrag" then
         Font.draw(p,"modifier","BUGFRAG NEXT ROLL",8,88,1,

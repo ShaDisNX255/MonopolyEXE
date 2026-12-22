@@ -90,3 +90,109 @@ assert(E.buy(g,p,2));assert(E.develop_reason(g,p,2)=="NEED FULL COLOR SET")
 assert(E.buy(g,p,3) and E.can_develop(g,p,2));assert(E.develop(g,p,2));assert(E.develop(g,p,2))
 assert(E.develop_reason(g,p,2)=="MAXIMUM LEVEL")
 print("PASS: Table 2 rules")
+
+-- Phase 3 expanded-only chip definitions, with Table 1 kept intact.
+local Config=require("scripts/monopoly/config")
+local Shops=require("scripts/monopoly/shops")
+local function reset_positions(g,p,position,far)
+    p.position=position
+    for i=2,#g.players do g.players[i].position=far end
+end
+classic,old=match(B.classic)
+assert(not C.info(old,"Catcher") and not C.can_store(old,"QuickGauge"))
+assert(C.info(old,"FullCust").utility=="reroll")
+g,p,q=match(B.expanded)
+assert(C.info(p,"FullCust").utility=="double")
+assert(C.info(p,"HiCannon").damage==200 and C.info(p,"M-Cannon").damage==300)
+reset_positions(g,p,1,15)
+q.position=30;g.players[3].position=2
+plan=C.plan(g,p,"WideSword",1)
+assert(#plan.targets==2 and plan.path[1]==30 and plan.path[2]==2)
+C.store(p,"WideSword")
+hit=R.attack(g,p,"WideSword",1,false)
+assert(q.money==2350 and g.players[3].money==2350 and #hit.hits==2)
+g,p,q=match(B.expanded)
+reset_positions(g,p,2,15)
+q.position=3;g.players[3].position=9
+plan=C.plan(g,p,"ShockWave",1)
+assert(plan.path[#plan.path]==9 and #plan.targets==2)
+C.store(p,"ShockWave")
+hit=R.attack(g,p,"ShockWave",1,false)
+assert(q.money==2400 and g.players[3].money==2400 and g.players[4].money==2500)
+-- Circular closest distance; Roll ties, actual Zenny lost, and synchro.
+g,p,q=match(B.expanded)
+reset_positions(g,p,1,15)
+q.position=30;g.players[3].position=2;q.money=50
+p.full_synchro=true;C.store(p,"Roll")
+hit=R.attack(g,p,"Roll",1,false)
+assert(#hit.hits==2 and hit.gain==350 and p.money==2850 and q.bankrupt)
+assert(g.players[3].money==2200 and not p.full_synchro)
+-- Jealousy hits only tied nearest opponents, destroys held chips but not
+-- active abilities, and scales damage by number destroyed.
+g,p,q=match(B.expanded)
+reset_positions(g,p,1,15)
+q.position=30;g.players[3].position=2
+q.chips={"Sword","Cannon"};g.players[3].chips={"FullCust"};g.players[4].chips={"Barrier"}
+C.store(p,"Jealousy")
+hit=R.attack(g,p,"Jealousy",1,false)
+assert(#hit.hits==2 and q.money==2400 and #q.chips==0 and g.players[3].money==2450)
+assert(#g.players[4].chips==1)
+-- Nearest target with no chips must not cause Catcher to reach a farther foe.
+g,p,q=match(B.expanded)
+reset_positions(g,p,1,15);q.position=2;g.players[3].position=3
+g.players[3].chips={"Roll"};C.store(p,"Catcher")
+assert(#R.catcher_targets(g,p)==0 and not R.catch_chip(g,p,g.players[3]))
+q.chips={"M-Cannon","Sword"};C.store(p,"QuickGauge")
+assert(R.catch_chip(g,p,q,rng_min)=="M-Cannon")
+assert(#p.chips==2 and p.chips[1]=="QuickGauge" and p.chips[2]=="M-Cannon" and #q.chips==1)
+-- DashAttack hits all passed panels to the next corner, not the origin;
+-- collision use is damage-only and must not permit a second movement.
+g,p,q=match(B.expanded)
+reset_positions(g,p,29,29)
+q.position=30;g.players[3].position=1
+C.store(p,"DashAttack")
+hit=R.attack(g,p,"DashAttack",1,false)
+assert(hit.steps==2 and #hit.hits==2 and q.money==2400 and g.players[4].money==2500)
+C.begin_turn(p);C.store(p,"DashAttack")
+hit=R.attack(g,p,"DashAttack",1,true)
+assert(not hit.steps and #hit.hits==3)
+-- Gauge modifiers are consumed exactly once; forced rolls still test
+-- chip effects, and FullCust rolls two real dice.
+g,p,q=match(B.expanded)
+C.store(p,"QuickGauge");assert(R.activate_roll_chip(p,"QuickGauge"))
+local dice=R.roll(p,nil,4)
+assert(dice.first==4 and dice.total==6 and not dice.second and not p.roll_chip)
+assert(R.roll(p,nil,4).total==4)
+C.begin_turn(p);C.store(p,"FullCust");assert(R.activate_roll_chip(p,"FullCust"))
+p.roll_modifier="bugfrag";dice=R.roll(p,rng_max)
+assert(dice.first==3 and dice.second==3 and dice.total==6 and not p.roll_modifier)
+C.begin_turn(p);C.store(p,"FullCust");assert(R.activate_roll_chip(p,"FullCust"))
+p.roll_modifier="hpmemory";dice=R.roll(p,rng_max)
+assert(dice.first==6 and dice.second==6 and dice.total==14)
+-- Shop stock stays separate; snapshot prices do not mutate source config.
+local function set(rows) local m={} for _,entry in ipairs(rows) do assert(not m[entry.chip]);m[entry.chip]=entry end return m end
+g,p,q=match(B.expanded);p.position=16
+local damage=set(Shops.visit_stock(g,p,16,rng_max))
+local utility=set(Shops.visit_stock(g,p,24,rng_max))
+assert(damage.Cannon and damage.WideSword and not damage.QuickGauge and not damage.Barrier)
+assert(utility.QuickGauge and utility.Barrier and not utility.Cannon)
+local rare=set(Shops.visit_stock(g,p,16,rng_min));assert(rare.HiCannon)
+p.money=500
+damage=set(Shops.visit_stock(g,p,16,rng_max));utility=set(Shops.visit_stock(g,p,24,rng_max))
+assert(damage["M-Cannon"] and damage.Roll and not damage.Jealousy)
+assert(utility.Jealousy and utility.FullCust and utility.Catcher and not utility.Roll)
+local oldstock=set(Shops.stock(classic,old))
+assert(oldstock.Cannon and oldstock.Barrier and not oldstock.QuickGauge)
+-- All expanded drop/shop entries are valid and have an appropriate preview.
+local defs=C.catalog(p)
+for _,pool in pairs(Config.table2_chip_rewards) do
+    for _,entry in ipairs(pool) do assert(defs[entry.chip] and entry.weight>0) end
+end
+local basic=set((function()
+    local entries={}
+    for _,r in ipairs(Config.table2_chip_rewards.jack_in) do entries[#entries+1]={chip=r.chip} end
+    return entries
+end)())
+assert(basic.QuickGauge and not basic.Roll and not basic.Jealousy and not basic["M-Cannon"])
+for _,entry in ipairs(Config.table2_shop_stock) do assert(defs[entry.chip] and entry.price%50==0) end
+print("PASS: expanded chip mechanics, dice modifiers, shops, pools")
