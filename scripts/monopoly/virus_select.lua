@@ -7,7 +7,7 @@ local UI=require("scripts/monopoly/ui")
 local I=require("scripts/libs/enums")
 local Sfx=require("scripts/monopoly/ui_sfx")
 local S={}
-local active
+local active={} -- independently selecting matches
 local PANEL="/server/assets/ui/menu3.png"
 local ATLAS="/server/assets/ui/virus_previews.png"
 local ANIM="/server/assets/ui/virus_previews.animation"
@@ -108,7 +108,7 @@ local function reopen(g,p)
         and draw(g,p) and timer(g,p,math.ceil(g.selection_remaining))
 end
 function S.start(g)
-    active=g
+    active[g]=true
     g.virus_claims={}
     g.selection_remaining=C.selection_seconds
     for _,p in ipairs(g.players) do
@@ -129,14 +129,14 @@ function S.suspend(g,disconnected_id)
     end
 end
 function S.resume(g)
-    active=g
+    active[g]=true
     for _,p in ipairs(g.players) do
         if not reopen(g,p) then return false end
     end
     return true
 end
 function S.close_all(g,disconnected_id)
-    if active==g then active=nil end
+    active[g]=nil
     for _,p in ipairs(g.players) do
         if p.selection then
             local disconnected=p.player_id==disconnected_id or not Net.is_player(p.player_id)
@@ -159,7 +159,7 @@ function S.prepare_pieces(g)
     end)
 end
 function S.tick(g,dt)
-    if active~=g or g.selection_error then return "error" end
+    if not active[g] or g.selection_error then return "error" end
     g.selection_remaining=math.max(0,g.selection_remaining-dt)
     local done=true
     for _,p in ipairs(g.players) do
@@ -175,11 +175,14 @@ function S.tick(g,dt)
     if done then return "done" end
 end
 Net:on("virtual_input",function(event)
-    local g=active
-    if not g or g.paused or g.phase~="selecting" or g.selection_error then return end
-    local p
-    for _,member in ipairs(g.players) do
-        if member.player_id==event.player_id then p=member; break end
+    local g,p
+    for match in pairs(active) do
+        if not match.paused and match.phase=="selecting" and not match.selection_error then
+            for _,member in ipairs(match.players) do
+                if member.player_id==event.player_id then g,p=match,member;break end
+            end
+        end
+        if p then break end
     end
     if not p or p.selected_virus or not p.selection or p.selection.arm>0 then return end
     local s=p.selection
@@ -211,3 +214,4 @@ Net:on("virtual_input",function(event)
     end
 end)
 return S
+

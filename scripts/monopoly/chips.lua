@@ -159,7 +159,7 @@ function B.consume(p,chip)
     return false
 end
 function B.choose(color,random,board)
-    local pool=assert((board and board.expanded_chips and C.table2_chip_rewards[color]) or C.chip_rewards[color])
+    local pool=assert(((board or Boards.classic).expanded_chips and C.table2_chip_rewards[color]) or C.chip_rewards[color])
     local total=0
     for _,r in ipairs(pool) do total=total+r.weight end
     local n=(random or math.random)(1,total)

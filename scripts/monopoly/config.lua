@@ -109,7 +109,7 @@ C.reconnect_seconds=60
 C.spectate_offer_seconds=30
 C.shop_seconds=30
 -- Normal landing only; space 6 is the free chip corner.
-C.shop_spaces={[11]="HIGSBY'S",[16]="ASTER LAND"}
+C.shop_spaces={[11]="HIGSBY'S",[16]="ASTRO LAND"}
 -- One roll per Higsby's visit, then 1 or 2 distinct higher-tier chips.
 C.higsby_space=11
 C.higsby_special_chance=3 -- 1 in 3
@@ -147,8 +147,8 @@ C.dice_hold_seconds=0.9
 -- Fixed-length roll sound matches the automatic dice animation.
 C.dice_roll_sfx="/server/assets/sfx/Dice_roll_short.ogg"
 C.dice_stop_sfx="/server/assets/sfx/Dice_hit.ogg"
--- Table 2 playtest-only chip expansion. Table 1 keeps its own pool,
--- shop stock and FullCust reroll behavior until a deliberate integration.
+-- Shared expanded chip catalog and specialized shop inventories.
+-- Both tables use these rules; the board defines geometry and lap rewards.
 C.table2_chips={
     HiCannon={damage=200,range="line"},
     ["M-Cannon"]={damage=300,range="line"},

@@ -10,7 +10,7 @@ local function price_tint(p,entry)
     return p.money>=entry.price and GREEN or RED
 end
 local function catalog(board)
-    return board and board.expanded_chips and C.table2_shop_stock or C.shop_stock
+    return (board or Boards.classic).expanded_chips and C.table2_shop_stock or C.shop_stock
 end
 local function stock_for(g,space)
     local board=Boards.match(g)

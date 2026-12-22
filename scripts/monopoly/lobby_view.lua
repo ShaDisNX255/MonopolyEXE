@@ -1,7 +1,6 @@
 -- Lobby row model, adapted from WCity tournament menu's status/action rows.
 -- No net-games or Displayer dependency. All data comes from the match lobby.
 local L={}
-local Boards=require("scripts/monopoly/boards")
 local Rounds=require("scripts/monopoly/rounds")
 local GREEN={r=0,g=105,b=35,color_mode=2}
 local GOLD={r=135,g=91,b=0,color_mode=2}
@@ -14,7 +13,7 @@ function L.name(name)
 end
 function L.rows(l,id,minimum,maximum,rounds,busy,match,watch)
     if busy and match then
-        local rows={{id="board",text=Boards.match(match).label,enabled=false,info=true}}
+        local rows={}
         for seat=1,maximum do
             local p
             for _,q in ipairs(match.players) do if q.seat==seat then p=q; break end end
@@ -36,7 +35,7 @@ function L.rows(l,id,minimum,maximum,rounds,busy,match,watch)
         rows[#rows+1]={id="busy",text=match.paused and "MATCH PAUSED" or
             (match.phase=="results" and "GAME OVER" or "TABLE IN USE"),enabled=false,info=true}
         if watch then rows[#rows+1]={id="spectate",text="SPECTATE",tint=GREEN} end
-        rows[#rows+1]={id="exit",text="EXIT"}
+        rows[#rows+1]={id="exit",text="BACK"}
         return rows
     end
     local rows,member,ready={},nil,0
@@ -70,8 +69,6 @@ function L.rows(l,id,minimum,maximum,rounds,busy,match,watch)
     elseif not l then
         add("host","HOST GAME",true)
     elseif host then
-        add("board","BOARD",#l.players<=4,Boards.match(l).label)
-        rows[#rows].right_max=7
         add_round_setting("rounds",true)
         local can_start=#l.players>=minimum and ready==#l.players
         add("start",can_start and "START GAME" or
@@ -85,11 +82,9 @@ function L.rows(l,id,minimum,maximum,rounds,busy,match,watch)
         add("join",#l.players<maximum and "JOIN GAME" or "TABLE FULL",#l.players<maximum)
     end
     if l and not host and not busy then
-        add("board_info","BOARD",false,Boards.match(l).label)
-        rows[#rows].right_max=7
         add_round_setting("length",false)
     end
-    add("exit","EXIT",true)
+    add("exit","BACK",true)
     return rows
 end
 function L.signature(rows)

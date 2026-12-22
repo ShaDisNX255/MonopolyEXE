@@ -1,4 +1,4 @@
--- Table 2 pure rules. Can be driven by the lab now and a real match later.
+-- Shared chip/movement rules and optional Table 2 panel/lap mechanics.
 local Boards=require("scripts/monopoly/boards")
 local Economy=require("scripts/monopoly/economy")
 local Chips=require("scripts/monopoly/chips")
@@ -9,7 +9,7 @@ function R.jack_in(g,p,from,to,dir,source,random)
     if not sources[source] or dir~=1 or from~=board.space_count or to~=1 or p.bankrupt or p.disqualified then return end
     local reward={money=Economy.pass_start(p)}
     -- Table 1 retains the familiar cash-only start reward.
-    if board==Boards.expanded then
+    if board.lap_chip then
         reward.chip=Chips.choose("jack_in",random,board)
         reward.stored=Chips.store(p,reward.chip)
     end
@@ -56,7 +56,7 @@ function R.attack(g,p,chip,dir,collision)
     local targets=collision and R.collision_targets(g,p) or plan.targets
     if collision and #targets==0 then return end
     if not Chips.consume(p,chip) then return end
-    local doubled=p.full_synchro==true
+    local doubled=Boards.match(g).special_panels and p.full_synchro==true or false
     -- Snapshot damage once per chip, not once per opponent.
     p.full_synchro=false
     local result={doubled=doubled,damage=info.damage*(doubled and 2 or 1),hits={},gain=0}

@@ -1,35 +1,47 @@
-# Table 2 — Phase 4 multiplayer integration and mechanics lab
+# Phase 5 — Independent tables and shared Battle Chips
 
-The normal lobby now supports Table 1 and Table 2 (one running match at a
-time). The separate **private development-only lab** is still available.
+The normal lobby supports one independent lobby and match per physical table
+(up to four players at Table 1 and six at Table 2 simultaneously). The separate **private development-only lab** is still available.
 The edited `areas/table2.tmx` is unchanged. The lab has one actual client
 controlling up to six simulated seats, not a six-client match.
 
-## Phase 4 multiplayer test
+## Phase 5 multiplayer test
 
 Leave `scripts/monopoly/table2_test_config.lua` set to
 `{enabled=false, initial_players=6}` and launch the normal server.
-Host a lobby at the Mr. Prog, choose BOARD to switch to TABLE 2, and
-choose the round limit. Table 1 permits up to four players; Table 2
-permits up to six. Changing the board clears guest readiness, and you
-cannot switch to Table 1 while five or six players occupy the lobby.
+Talk to the lobby Mr. Prog. SELECT TABLE displays the live status of both
+tables. Choose a table to host, join, change rounds, or spectate.
+Each player can hold only one table reservation. Back returns to SELECT
+TABLE; leave or cancel your existing lobby before joining the other table.
 
-- Test two clients, then five/six clients. Confirm unique virus selection,
-  readable HUD, property colors, 2500Z starting balance and 350Z Jack-In wage.
-- Verify normal/full-inventory chip rewards, conveyors, warp destinations,
-  Synchro and collision attacks through ordinary rolls.
-- Inspect both directions in USE CHIP. The highlights must agree with the
-  attacked spaces, remain private, and disappear on cancel or use.
-- Inspect properties in development, trade selection and the recipient's
-  GET/GIVE rows. Highlighted tiles follow the cursor.
-- Verify FullCust rolls both dice independently: the second result and sum
-  appear only after the second die settles.
-- Test Higsby's and Astro Land. Cannon and MiniBomb are now available at
-  Astro Land in addition to its utility stock and AirShot.
-- Join in progress as a spectator; disconnect/reconnect during a preview,
-  movement or chip effect; test bankruptcy, forfeit and end-of-match cleanup.
-- After Table 2 ends, start Table 1 and confirm the old economy, chip
-  catalog, FullCust reroll, four-seat limit and original map still apply.
+- Host both tables from two different clients. Ready players independently.
+  Table 1 supports 2–4 players; Table 2 supports 2–6. Choose different round
+  limits and start both matches without waiting for either one to finish.
+- Confirm both virus selectors work at once (the same virus variant is
+  allowed on different boards). Roll both dice at the same time, use shops
+  and chips, develop and trade property. Check both turn timers progress
+  independently, and neither board's camera follows the other.
+- Inspect chip aim directions, properties to develop/trade, and the
+  recipient's GET/GIVE rows: highlights should be private and removed on
+  cancel/use. Check that clearing one table's previews leaves the other.
+- Both tables use the expanded chip catalog, basic/rare chip reward pools
+  from grass/Mystery Data, specialized shop inventories, same-panel
+  collision attacks (when the chip has not already been used that turn),
+  QuickGauge and two-die FullCust. Higsby's focuses on damage; Astro Land
+  on utility plus Cannon, MiniBomb and AirShot. Both tables use their own
+  native shop locations and chip ranges.
+- Check FullCust's second result and arithmetic appear only when the second
+  die settles. Test collision attacks against multiple occupants on both
+  tables; AirShot's forced movement must not trigger a collision attack.
+- Table 1 retains 20 spaces, 1500Z starting balance, 250Z cash-only lap
+  reward, original property prices, and its four-seat cap. It has no warp,
+  conveyor or Full Synchro panels.
+- Table 2 retains 30 spaces, 2500Z starting balance, 350Z and basic chip at
+  Jack-In on eligible crossings, warps, conveyors and Full Synchro panels.
+- Spectate each board independently. Disconnect/reconnect during an active
+  turn/preview and check the other board continues. Verify bankruptcy,
+  forfeit and cleanup affect only the selected board. End and restart one
+  table while the other is still playing, then repeat in reverse.
 
 ## Start the optional private lab
 
@@ -176,8 +188,9 @@ The lab retains the provisional 2,500Z starting balance. Normal landing
 purchases, rent, Mystery Data, grass rewards, shops and AreaSteal are testable.
 These mechanics now also run through the normal live match controller,
 with turn rotation, bankruptcy elimination, trading and lobby board selection.
-Table 1 still uses its old
-chip catalog, shop stock, drop tables and FullCust reroll.
+Both tables now share the expanded catalog, chip drop pools, specialized
+shops, collision attacks and FullCust double dice; terrain, wages, lap chip
+rewards and maximum seat counts remain board-specific.
 
 For local regression checks (Lua 5.4), run from the repository root:
 

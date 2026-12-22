@@ -10,7 +10,7 @@ local function palette(gids)
     return out
 end
 B.classic={area="Table1",label="TABLE 1",space_count=20,max_players=C.max_players,
-    min_players=C.min_players,starting_money=C.starting_money,start_reward=C.start_reward,
+    min_players=C.min_players,expanded_chips=true,higsby_space=C.higsby_space,starting_money=C.starting_money,start_reward=C.start_reward,
     properties=C.properties,mystery_spaces=C.mystery_spaces,
     holding_ids={38,39,41,42},corners={1,6,11,16},grass_space=C.grass_space,
     shop_spaces=C.shop_spaces,colors=palette({1,4,8,10}),
@@ -26,7 +26,7 @@ for group,spaces in ipairs(members) do
     end
 end
 B.expanded={area="table2",label="TABLE 2",space_count=30,max_players=6,min_players=2,
-    expanded_chips=true,higsby_space=16,
+    expanded_chips=true,special_panels=true,lap_chip=true,higsby_space=16,
     starting_money=2500,start_reward=350,properties=prop,
     mystery_spaces={[5]=34,[12]=35,[17]=36,[22]=37},
     holding_ids={38,39,41,42,82,83},corners={1,9,16,24},grass_space=9,

@@ -3,9 +3,9 @@
 local R={}
 R.topics={
     {title="GETTING STARTED",pages={
-        "Welcome to MonopolyEXE! Talk to the Mr. Prog to host or join a game. Table 1 supports 2 to 4 players; Table 2 supports 2 to 6. The host selects BOARD before starting.",
+        "Welcome to MonopolyEXE! Talk to the Mr. Prog to host or join a game. Table 1 supports 2 to 4 players; Table 2 supports 2 to 6. Choose either table at the Mr. Prog. Each table can run its own match; a player can only join one at a time.",
         "Everyone must be ready. The host chooses 10, 15, 25 or unlimited rounds. Pick a virus and color before the match starts.",
-        "If a match is already running, choose Spectate at the host Mr. Prog to watch. Press Cancel to return to the lobby. Spectators do not take turns.",
+        "Select an in-progress table at the host Mr. Prog and choose Spectate to watch. Press Cancel to return to the lobby. Spectators do not take turns.",
         "Table 1 starts with 1500 Zenny; Table 2 starts with 2500 Zenny. Turn order is random. On your turn, use the menu to roll, use a chip, manage properties or trade.",
     }},
     {title="MOVEMENT AND MONEY",pages={
@@ -24,21 +24,23 @@ R.topics={
     }},
     {title="MYSTERY DATA",pages={
         "Green and blue Mystery Data give Zenny, Battle Chips or special effects. Blue data generally has better rewards. Green data may be corrupted.",
-        "HPMemory adds 2 to your next roll. BugFrag limits your next roll to 1 through 3. FullEnergy gives you another roll this turn.",
+        "HPMemory adds 2 to your next roll (once even with FullCust). BugFrag limits each die to 1 through 3. FullEnergy gives you another roll this turn.",
         "You can hold two Battle Chips. If your inventory is full, a free chip reward shows its artwork and effects first. Choose Yes to select a chip to replace, or No to keep your current chips. The blue Mystery Data changes position between completed turns.",
     }},
     {title="BATTLE CHIPS",pages={
         "Hold up to two Battle Chips but use only one per turn. Open Use Chip to see their artwork and effects. Attack chips make opponents lose Zenny, and some push or slow them. Check the marked tiles before confirming.",
         "Barrier absorbs up to 50Z of one attack and blocks its push. Invis protects you for the next two own-turn cycles, and reserves one chip slot while active. AntiDmg counters an attack for 100Z.",
-        "NorthWind removes opponents' defenses. On Table 1, FullCust lets you reroll after rolling. On Table 2, activate it before rolling to roll two dice. AreaSteal can take an opponent's property instead of paying rent.",
+        "NorthWind removes opponents' defenses. Activate FullCust before rolling to roll two dice on either table. AreaSteal can take an opponent's property instead of paying rent.",
         "Landing on a shop lets you buy one chip in 30 seconds. Trailing players get better stock based on net worth. Tied leaders get basic stock by default.",
-        "Higsby's has a one-in-three chance per visit to offer one or two higher-tier chips to any player. Trailing players get 50Z off those chips. Astro Land keeps standard stock and prices.",
+        "Higsby's specializes in attacks and has a one-in-three chance per visit to offer one or two higher-tier chips. Trailing players get 50Z off those chips. Astro Land specializes in utility chips, with a few basic attacks.",
+        "Landing on an occupied panel lets you use one damage chip against all opponents there, regardless of usual range, if you have not used a chip this turn. Forced AirShot movement does not trigger this attack.",
+        "QuickGauge adds two to your next roll. DashAttack replaces your roll, hits opponents on the path to the next corner, and earns normal Jack-In rewards. Check each chip description.",
         "Buying fills a free chip slot or lets you replace one if both are full. While Invis is active, you may buy or receive chips in the other slot, or replace the chip held there. The active Invis slot cannot be replaced. Forced movement does not open shops or grant START, Mystery Data or grass-corner rewards. If pushed onto an opponent's property, you must pay rent.",
     }},
     {title="TABLE 2 EVENTS",pages={
         "Green conveyors move you forward; red move you backward; purple choose either direction. Warps send you to a random property. Neither transport pays the Jack-In reward, even if it crosses or lands on Start.",
-        "Full Synchro doubles your next damage chip and is lost if hit. Landing on an occupied panel lets you use one damage chip against all opponents there, regardless of usual range, if you have not used a chip this turn.",
-        "QuickGauge adds two to your next roll. DashAttack replaces your roll, hits opponents on the path to the next corner and earns normal Jack-In rewards. Table 2 has additional battle chips and different shop inventories. Check the chip descriptions.",
+        "Full Synchro doubles your next damage chip and is lost if hit.",
+        "Table 2 has 30 spaces, with up to three properties in some color sets. Passing Jack-In on a regular roll or DashAttack awards a basic chip plus 350Z. Table 1 retains its cash-only 250Z reward.",
     }},
     {title="WINNING AND LEAVING",pages={
         "Bankrupt players are eliminated and their properties return to the bank. If the match continues, they are asked whether to spectate or return to the lobby. Spectators can press Cancel to leave. With two players left, bankruptcy ends the match. In a limited-round match, reaching the chosen round limit ends the game and the highest net worth among survivors wins. In unlimited mode, there is no round limit: the last remaining player wins.",

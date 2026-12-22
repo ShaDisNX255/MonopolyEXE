@@ -91,7 +91,7 @@ assert(E.buy(g,p,3) and E.can_develop(g,p,2));assert(E.develop(g,p,2));assert(E.
 assert(E.develop_reason(g,p,2)=="MAXIMUM LEVEL")
 print("PASS: Table 2 rules")
 
--- Phase 3 expanded-only chip definitions, with Table 1 kept intact.
+-- Shared expanded definitions; board geometry and lap rewards remain distinct.
 local Config=require("scripts/monopoly/config")
 local Shops=require("scripts/monopoly/shops")
 local function reset_positions(g,p,position,far)
@@ -99,8 +99,19 @@ local function reset_positions(g,p,position,far)
     for i=2,#g.players do g.players[i].position=far end
 end
 classic,old=match(B.classic)
-assert(not C.info(old,"Catcher") and not C.can_store(old,"QuickGauge"))
-assert(C.info(old,"FullCust").utility=="reroll")
+assert(C.info(old,"Catcher") and C.can_store(old,"QuickGauge"))
+assert(C.info(old,"FullCust").utility=="double")
+assert(not B.classic.special_panels and not B.classic.lap_chip and old.money==1500)
+assert(C.store(old,"FullCust") and R.activate_roll_chip(old,"FullCust"))
+assert(R.roll(old,nil,2,4).total==6)
+C.begin_turn(old);C.store(old,"MiniBomb")
+assert(#R.collision_targets(classic,old)==3)
+local ordinary=R.attack(classic,old,"MiniBomb",1,true)
+assert(not ordinary.doubled and #ordinary.hits==3 and classic.players[2].money==1350)
+old.chips={};C.begin_turn(old)
+old.position=20
+assert(C.plan(classic,old,"WideSword",1).path[2]==1)
+assert(C.plan(classic,old,"DashAttack",1).path[1]==1)
 g,p,q=match(B.expanded)
 assert(C.info(p,"FullCust").utility=="double")
 assert(C.info(p,"HiCannon").damage==200 and C.info(p,"M-Cannon").damage==300)
@@ -181,8 +192,12 @@ p.money=500
 damage=set(Shops.visit_stock(g,p,16,rng_max));utility=set(Shops.visit_stock(g,p,24,rng_max))
 assert(damage["M-Cannon"] and damage.Roll and not damage.Jealousy)
 assert(utility.Jealousy and utility.FullCust and utility.Catcher and not utility.Roll)
-local oldstock=set(Shops.stock(classic,old))
-assert(oldstock.Cannon and oldstock.Barrier and not oldstock.QuickGauge)
+classic,old=match(B.classic)
+local classic_damage=set(Shops.visit_stock(classic,old,11,rng_max))
+local classic_utility=set(Shops.visit_stock(classic,old,16,rng_max))
+assert(classic_damage.Cannon and classic_damage.WideSword and not classic_damage.Barrier)
+assert(classic_utility.QuickGauge and classic_utility.Barrier and classic_utility.Cannon and classic_utility.MiniBomb)
+assert(C.choose("blue",rng_min,B.classic)=="HiCannon")
 -- All expanded drop/shop entries are valid and have an appropriate preview.
 local defs=C.catalog(p)
 for _,pool in pairs(Config.table2_chip_rewards) do
